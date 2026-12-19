@@ -285,17 +285,59 @@ def lan_address():
     return "" if ip.startswith("127.") else ip
 
 
+class _Server(ThreadingHTTPServer):
+    daemon_threads = True
+    # On Windows this flag lets a second program bind the same port without an error, so a clash would go unnoticed.
+    allow_reuse_address = os.name != "nt"
+
+
+def port_candidates(preferred):
+    """The port asked for first, then the ones after it, then a few common ones, then any free port Windows gives."""
+    seen, out = set(), []
+    for p in [preferred, *range(preferred + 1, preferred + 20), 8080, 8000, 5000, 3000, 18765, 28765, 0]:
+        if p not in seen and 0 <= p <= 65535:
+            seen.add(p)
+            out.append(p)
+    return out
+
+
+def bind_server(host, preferred, handler):
+    """-> (server, port it got). Windows keeps some port ranges for itself (Hyper-V, WSL, Docker), and binding inside one
+    fails with WinError 10013 even though nothing is using the port. A port another program has fails too. Either way,
+    try the next one."""
+    last = None
+    for p in port_candidates(preferred):
+        try:
+            httpd = _Server((host, p), handler)
+        except OSError as e:
+            last = e
+            continue
+        return httpd, httpd.server_address[1]
+    raise OSError(f"no port could be opened (last error: {last})")
+
+
 def serve(data_dir, open_browser=True, port=None):
     app = App(data_dir)
-    port = port or app.settings["port"]
+    wanted = port or app.settings["port"]
     host = "0.0.0.0" if app.settings["share_on_network"] else "127.0.0.1"
-    httpd = ThreadingHTTPServer((host, port), make_handler(app))
+    try:
+        httpd, port = bind_server(host, wanted, make_handler(app))
+    except OSError as e:
+        print(f"RepairBench couldn't start: {e}")
+        print("Restart the computer and try again. If it still happens, start it with another port, for example:")
+        print("    start_repairbench.bat --port 8080")
+        return 1
+    if port != app.settings["port"]:
+        app.settings.update(port=port)          # keep it, so Buddy's address stays the same next time
     threading.Thread(target=app.check_for_update, daemon=True).start()   # at most once a month
     url = f"http://localhost:{port}/" + ("" if app.library else "setup")
+    if port != wanted:
+        print(f"Port {wanted} isn't available on this computer, so RepairBench is using port {port} instead.")
+        print(f"It will use port {port} from now on. If Buddy is set up already, change the port in his repairbench.json.")
     print(f"RepairBench {__version__} is running at {url}")
     if app.settings["share_on_network"]:
         ip = lan_address()
-        print(f"Other computers at home can reach it at http://{ip}:{port}" if ip else
+        print(f"Address for Buddy: http://{ip}:{port}" if ip else
               f"Other computers at home can reach it on port {port} at this computer's address.")
     print("Leave this window open while you use it. Close it to stop RepairBench.")
     if open_browser:
@@ -307,3 +349,4 @@ def serve(data_dir, open_browser=True, port=None):
         pass
     finally:
         httpd.server_close()
+    return 0

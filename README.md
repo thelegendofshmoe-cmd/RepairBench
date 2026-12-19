@@ -12,7 +12,8 @@ single file: about 4 GB for English, last updated December 2026.
 1. Install Python 3.11 or newer from <https://www.python.org/downloads/>. Tick **Add python.exe to PATH** in the installer.
 2. Download this repo (green **Code** button, then **Download ZIP**) and unzip it somewhere, like `C:\RepairBench`.
 3. Double-click **start_repairbench.bat**. The first start installs the one package it needs (`libzim`).
-   A browser tab opens at <http://localhost:8765>.
+   A browser tab opens at <http://localhost:8765>. If Windows won't let it use port 8765, it picks the next free port,
+   says which in the black window, and keeps using that one.
 4. On the **Setup** page, press **Download the guides**. It's about 4 GB. You can pause, close RepairBench, or lose
    the connection, and it picks up where it left off next time.
 
@@ -38,7 +39,7 @@ RepairBench switches to it, and Setup offers to delete the older one.
 
 On Setup, turn on **Share with other computers at home**, then restart RepairBench. Windows may ask whether to allow
 it on your network: pick **Private networks**. Other computers can then use the read-only API at
-`http://<workbench computer's address>:8765`. Changes such as downloads and settings are only accepted on the
+`http://<workbench computer's address>:8765` (or the port Setup shows). Changes such as downloads and settings are only accepted on the
 workbench computer itself.
 
 | Call | What it gives |

@@ -55,7 +55,7 @@ async function refresh() {
   bind("check", async () => { say("Checking Kiwix's list..."); try { const r = await post("/api/check-update"); say(r.error || (r.newer_available ? "Found " + r.newest + "." : "You're up to date.")); } catch (e) { say(e.message, "bad"); } refresh(); });
   const share = document.getElementById("share"); share.checked = !!s.share_on_network;
   share.onchange = async () => { try { await post("/api/settings", {share_on_network: share.checked}); say("Saved. Close RepairBench's window and start it again to apply this."); } catch (e) { say(e.message, "bad"); share.checked = !share.checked; } };
-  document.getElementById("addr").textContent = !s.share_on_network ? "" : s.lan_address
+  document.getElementById("addr").textContent = !s.share_on_network ? "RepairBench is using port " + s.port + " on this computer." : s.lan_address
     ? "Address for Buddy's setting: http://" + s.lan_address + ":" + s.port
     : "Buddy's setting for RepairBench should be this computer's address with port " + s.port + ", like http://192.168.1.50:" + s.port;
   const old = s.older_files || [];

@@ -3,6 +3,7 @@ import http.server
 import json
 import os
 import shutil
+import socket
 import sys
 import tempfile
 import threading
@@ -174,6 +175,30 @@ class DownloadTests(unittest.TestCase):
     def test_rejects_odd_names(self):
         with self.assertRaises(ValueError):
             download.Downloader(self.tmp).start("http://x/", "../evil.zim")
+
+
+class PortTests(unittest.TestCase):
+    def test_moves_to_the_next_port_when_one_is_taken(self):
+        from repairbench import server
+        busy = socket.socket()
+        busy.bind(("127.0.0.1", 0))
+        busy.listen(1)
+        taken = busy.getsockname()[1]
+        try:
+            httpd, port = server.bind_server("127.0.0.1", taken, http.server.BaseHTTPRequestHandler)
+            httpd.server_close()
+        finally:
+            busy.close()
+        self.assertNotEqual(port, taken)
+        self.assertGreater(port, 0)
+
+    def test_candidates(self):
+        from repairbench import server
+        c = server.port_candidates(8765)
+        self.assertEqual(c[:3], [8765, 8766, 8767])
+        self.assertIn(8080, c)
+        self.assertEqual(c[-1], 0)              # last resort: any free port
+        self.assertEqual(len(c), len(set(c)))
 
 
 @unittest.skipUnless(HAVE_LIBZIM, "libzim not installed")

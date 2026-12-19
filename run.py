@@ -14,4 +14,4 @@ if __name__ == "__main__":
     ap.add_argument("--port", type=int, default=None)
     ap.add_argument("--no-browser", action="store_true")
     a = ap.parse_args()
-    serve(a.data, open_browser=not a.no_browser, port=a.port)
+    sys.exit(serve(a.data, open_browser=not a.no_browser, port=a.port))
