@@ -15,6 +15,7 @@ import glob
 import json
 import mimetypes
 import os
+import socket
 import threading
 import time
 import urllib.parse
@@ -122,6 +123,7 @@ class App:
                 "file": lib.info() if lib else None, "load_error": self.load_error,
                 "download": self.downloader.progress(), "update": self.update_info(),
                 "share_on_network": self.settings["share_on_network"], "port": self.settings["port"],
+                "lan_address": lan_address(),
                 "older_files": [{"name": f, "size_bytes": os.path.getsize(os.path.join(self.data_dir, f))} for f in older],
                 "credit": CREDIT}
 
@@ -272,6 +274,17 @@ def make_handler(app):
     return Handler
 
 
+def lan_address():
+    """This computer's address on the home network (for Buddy's setting), or '' if it can't tell. Sends nothing."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.254.254.254", 1))       # picks the network card a LAN packet would use; no packet is sent
+            ip = s.getsockname()[0]
+    except OSError:
+        return ""
+    return "" if ip.startswith("127.") else ip
+
+
 def serve(data_dir, open_browser=True, port=None):
     app = App(data_dir)
     port = port or app.settings["port"]
@@ -281,7 +294,9 @@ def serve(data_dir, open_browser=True, port=None):
     url = f"http://localhost:{port}/" + ("" if app.library else "setup")
     print(f"RepairBench {__version__} is running at {url}")
     if app.settings["share_on_network"]:
-        print(f"Other computers at home can reach it on port {port} at this computer's address.")
+        ip = lan_address()
+        print(f"Other computers at home can reach it at http://{ip}:{port}" if ip else
+              f"Other computers at home can reach it on port {port} at this computer's address.")
     print("Leave this window open while you use it. Close it to stop RepairBench.")
     if open_browser:
         import webbrowser

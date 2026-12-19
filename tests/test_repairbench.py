@@ -214,6 +214,7 @@ class ServerTests(unittest.TestCase):
         st = json.loads(self.get("/api/status")[2])
         self.assertTrue(st["ready"])
         self.assertEqual(st["file"]["file"], "ifixit_en_all_2026-12.zim")
+        self.assertIn("lan_address", st)          # shown on Setup for Buddy's setting; may be empty
         res = json.loads(self.get("/api/search?q=DualSense+joystick&limit=5")[2])
         self.assertEqual(res["results"][0]["path"], PS5)
         self.assertIn("CC BY-NC-SA", res["credit"])
