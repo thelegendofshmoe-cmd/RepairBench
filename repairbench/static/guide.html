@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guide - RepairBench</title><link rel="stylesheet" href="/static/style.css"></head>
+<body>
+<header class="top"><a class="brand" href="/">RepairBench</a>
+  <nav><a href="javascript:history.back()">Back to results</a><a id="orig" href="#">Original page</a><a id="ifixit" href="#" target="_blank" rel="noopener">On iFixit</a></nav></header>
+<main id="main"><p class="muted">Loading...</p></main>
+<div class="stepbar" id="bar" hidden>
+  <button class="quiet" id="mode">One step at a time</button>
+  <span id="where" class="muted"></span>
+  <span><button class="quiet" id="prev">&#8592; Back</button> <button id="next">Next &#8594;</button></span>
+</div>
+<div class="zoom" id="zoom"><img id="zimg" alt=""></div>
+<footer class="credit" id="credit"></footer>
+<script src="/static/common.js"></script>
+<script>
+const path = new URLSearchParams(location.search).get("path") || "";
+const main = document.getElementById("main");
+let g = null, current = 0, oneStep = localStorage.getItem("rb-one-step") === "1";
+
+function lineClass(ln) { return ["lv" + Math.min(ln.level || 0, 2), ln.kind || ""].join(" "); }
+function render() {
+  const chips = [g.kind === "teardown" ? "Teardown" : "", g.difficulty, g.time_required, g.steps.length + " steps"].filter(Boolean)
+    .map(c => '<span class="chip">' + esc(c) + '</span>').join("");
+  const list = (title, items) => items.length ? '<div class="card"><strong>' + title + '</strong><ul>' + items.map(i => "<li>" + esc(i) + "</li>").join("") + "</ul></div>" : "";
+  let html = '<h1 style="margin:6px 0">' + esc(g.title) + '</h1><div class="chips">' + chips + '</div>';
+  if (g.introduction) html += '<p>' + esc(g.introduction) + '</p>';
+  if (g.tools.length || g.parts.length) html += '<div class="need">' + list("Tools", g.tools) + list("Parts", g.parts) + '</div>';
+  html += g.steps.map((s, i) => {
+    const photos = s.images.length ? '<div class="photos"><img class="main" src="' + zimUrl(s.images[0]) + '" alt="Step ' + s.number + ' photo">' +
+      (s.images.length > 1 ? '<div class="thumbs">' + s.images.map((p, k) => '<img src="' + zimUrl(p) + '" data-step="' + i + '" class="' + (k ? "" : "on") + '" alt="">').join("") + '</div>' : "") + '</div>' : '<div></div>';
+    const lines = '<ul class="lines">' + s.lines.map(ln => '<li class="' + lineClass(ln) + '">' + (ln.kind ? '<strong>' + esc(ln.kind[0].toUpperCase() + ln.kind.slice(1)) + ':</strong> ' : '') + esc(ln.text) + '</li>').join("") + '</ul>';
+    return '<section class="card step" id="s' + s.number + '"><h2>Step ' + s.number + '</h2><div class="body">' + photos + lines + '</div></section>';
+  }).join("");
+  if (g.conclusion) html += '<div class="card"><strong>Finishing up</strong><p>' + esc(g.conclusion) + '</p></div>';
+  main.innerHTML = html;
+  document.getElementById("bar").hidden = !g.steps.length;
+  main.querySelectorAll(".thumbs img").forEach(t => t.addEventListener("click", () => {
+    const box = t.closest(".photos"); box.querySelector("img.main").src = t.src;
+    box.querySelectorAll(".thumbs img").forEach(x => x.classList.toggle("on", x === t));
+  }));
+  main.querySelectorAll("img.main").forEach(m => m.addEventListener("click", () => {
+    document.getElementById("zimg").src = m.src; document.getElementById("zoom").classList.add("on");
+  }));
+  const h = parseInt((location.hash || "").replace("#s", ""), 10);
+  show(h > 0 ? h - 1 : 0, false);
+}
+function show(i, scroll) {
+  if (!g || !g.steps.length) return;
+  current = Math.max(0, Math.min(g.steps.length - 1, i));
+  document.body.classList.toggle("one-step", oneStep);
+  document.getElementById("mode").textContent = oneStep ? "Show all steps" : "One step at a time";
+  main.querySelectorAll(".step").forEach((el, k) => el.classList.toggle("current", k === current));
+  document.getElementById("where").textContent = "Step " + (current + 1) + " of " + g.steps.length;
+  history.replaceState(null, "", "#s" + (current + 1));
+  if (scroll !== false) (oneStep ? window.scrollTo(0, 0) : document.getElementById("s" + (current + 1)).scrollIntoView({behavior: "smooth"}));
+}
+document.getElementById("next").onclick = () => show(current + 1);
+document.getElementById("prev").onclick = () => show(current - 1);
+document.getElementById("mode").onclick = () => { oneStep = !oneStep; localStorage.setItem("rb-one-step", oneStep ? "1" : "0"); show(current); };
+document.getElementById("zoom").onclick = () => document.getElementById("zoom").classList.remove("on");
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") { e.preventDefault(); show(current + 1); }
+  if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); show(current - 1); }
+  if (e.key === "Escape") document.getElementById("zoom").classList.remove("on");
+});
+(async () => {
+  try {
+    g = await api("/api/guide?path=" + encodeURIComponent(path));
+    document.title = g.title + " - RepairBench";
+    document.getElementById("orig").href = zimUrl(g.path);
+    document.getElementById("ifixit").href = g.ifixit_url;
+    document.getElementById("credit").innerHTML = esc(g.credit) + ' This guide on iFixit: <a href="' + esc(g.ifixit_url) + '" target="_blank" rel="noopener">' + esc(g.ifixit_url) + '</a>';
+    if (!g.steps.length) { main.innerHTML = '<div class="notice">This page has no steps RepairBench can read. <a href="' + zimUrl(g.path) + '">Open the original page</a>.</div>'; return; }
+    render();
+  } catch (e) { main.innerHTML = '<div class="notice bad">' + esc(e.message) + ' <a href="/">Back to search</a></div>'; }
+})();
+</script>
+</body></html>

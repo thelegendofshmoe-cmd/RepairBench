@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setup - RepairBench</title><link rel="stylesheet" href="/static/style.css"></head>
+<body>
+<header class="top"><a class="brand" href="/">RepairBench</a><nav><a href="/">Search</a></nav></header>
+<main>
+  <h1>Setup</h1>
+  <div id="msg"></div>
+  <section class="card" style="margin-bottom:16px">
+    <h2 style="margin-top:0">Guides file</h2>
+    <div id="file" class="muted">Checking...</div>
+    <div id="dl" style="margin-top:12px"></div>
+  </section>
+  <section class="card" style="margin-bottom:16px">
+    <h2 style="margin-top:0">Let other computers search</h2>
+    <p>Turn this on so Buddy, on another computer at home, can look up guides here. Restart RepairBench after changing it. Windows may ask once whether to allow it on your network: pick Private networks.</p>
+    <label style="font-size:20px"><input type="checkbox" id="share" style="width:22px;height:22px"> Share with other computers at home</label>
+    <p id="addr" class="muted small"></p>
+  </section>
+  <section class="card" id="oldbox" hidden><h2 style="margin-top:0">Older guides files</h2><div id="old"></div></section>
+</main>
+<footer class="credit" id="credit"></footer>
+<script src="/static/common.js"></script>
+<script>
+let timer = null;
+function say(text, kind) { document.getElementById("msg").innerHTML = text ? '<div class="notice ' + (kind || "") + '">' + esc(text) + '</div>' : ""; }
+async function refresh() {
+  const s = await api("/api/status");
+  document.getElementById("credit").textContent = s.credit;
+  const f = document.getElementById("file"), dl = document.getElementById("dl"), u = s.update, d = s.download;
+  if (!s.libzim_installed) f.innerHTML = '<span style="color:var(--bad)">The libzim package is missing. Close RepairBench and run start_repairbench.bat again.</span>';
+  else if (s.ready) f.innerHTML = 'Using <strong>' + esc(s.file.file) + '</strong> (' + gb(s.file.size_bytes) + ', ' + s.file.articles.toLocaleString() + ' pages)' + (s.file.full_text_search ? '' : '. This file has no word search inside steps, so search matches titles only.');
+  else f.innerHTML = s.load_error ? '<span style="color:var(--bad)">' + esc(s.load_error) + '</span>' : 'No guides file yet. It\'s about 4 GB and comes from Kiwix, iFixit\'s partner for offline copies.';
+  let html = "";
+  if (d.status === "downloading" || d.status === "checking") {
+    const pct = d.total_bytes ? Math.floor(100 * d.done_bytes / d.total_bytes) : 0;
+    html += '<p>' + (d.status === "checking" ? "Opening the new file..." : "Downloading " + esc(d.file) + ": " + gb(d.done_bytes) + (d.total_bytes ? " of " + gb(d.total_bytes) + " (" + pct + "%)" : "") + (d.speed_bps ? ", " + (d.speed_bps / 1e6).toFixed(1) + " MB/s" : "")) + '</p>';
+    html += '<progress max="100" value="' + pct + '"></progress>';
+    if (d.error) html += '<p class="muted small">' + esc(d.error) + '</p>';
+    html += '<p><button class="quiet" id="stop">Pause</button> <span class="muted small">You can keep using RepairBench while it downloads. Pausing keeps what\'s done.</span></p>';
+  } else {
+    if (d.status === "failed") html += '<div class="notice bad">' + esc(d.error) + '</div>';
+    if (d.status === "done") html += '<div class="notice">Download finished. RepairBench is using the new file.</div>';
+    if (!s.ready || u.newer_available) {
+      const label = s.ready ? "Download the newer file" + (u.newest ? " (" + esc(u.newest) + ")" : "") : "Download the guides" + (u.newest ? " (" + esc(u.newest) + ")" : "");
+      html += '<button id="go">' + label + '</button> ';
+      if (d.status === "paused") html += '<span class="muted small">Paused. Press it to pick up where it left off.</span> ';
+    } else if (s.ready) html += '<p class="muted">You have the newest file Kiwix listed' + (u.last_check ? ' as of ' + new Date(u.last_check * 1000).toLocaleDateString() : '') + '. RepairBench checks once a month.</p>';
+    html += '<button class="quiet" id="check">Check for a newer file now</button>';
+  }
+  dl.innerHTML = html;
+  const bind = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
+  bind("go", async () => { say(""); try { await post("/api/download"); } catch (e) { say(e.message, "bad"); } refresh(); });
+  bind("stop", async () => { await post("/api/download/stop"); setTimeout(refresh, 500); });
+  bind("check", async () => { say("Checking Kiwix's list..."); try { const r = await post("/api/check-update"); say(r.error || (r.newer_available ? "Found " + r.newest + "." : "You're up to date.")); } catch (e) { say(e.message, "bad"); } refresh(); });
+  const share = document.getElementById("share"); share.checked = !!s.share_on_network;
+  share.onchange = async () => { try { await post("/api/settings", {share_on_network: share.checked}); say("Saved. Close RepairBench's window and start it again to apply this."); } catch (e) { say(e.message, "bad"); share.checked = !share.checked; } };
+  document.getElementById("addr").textContent = s.share_on_network ? "Buddy's setting for RepairBench should be this computer's address with port " + s.port + ", like http://192.168.1.50:" + s.port : "";
+  const old = s.older_files || [];
+  document.getElementById("oldbox").hidden = !old.length;
+  document.getElementById("old").innerHTML = old.map(o => '<p>' + esc(o.name) + ' (' + gb(o.size_bytes) + ') <button class="quiet" data-name="' + esc(o.name) + '">Delete</button></p>').join("");
+  document.querySelectorAll("#old button").forEach(b => b.onclick = async () => {
+    if (!confirm("Delete " + b.dataset.name + "? RepairBench doesn't use it anymore.")) return;
+    try { await post("/api/delete-old", {name: b.dataset.name}); } catch (e) { say(e.message, "bad"); } refresh();
+  });
+  clearTimeout(timer);
+  if (d.status === "downloading" || d.status === "checking") timer = setTimeout(refresh, 1500);
+}
+refresh();
+</script>
+</body></html>

@@ -1,0 +1,294 @@
+"""server.py - RepairBench's local web app.
+
+Open http://localhost:8765 on the workbench computer. Pages:
+  /          search
+  /guide     one guide, step by step, big photos
+  /setup     the offline file: download, newer-file check, sharing with other computers
+
+Read-only API (other computers can use it once "share on network" is on, e.g. Buddy):
+  GET /api/status
+  GET /api/search?q=ps5+controller&limit=5
+  GET /api/guide?path=Guide/...&format=json|text
+Changes (download, settings, deleting an old file) are only accepted from this computer.
+"""
+import glob
+import json
+import mimetypes
+import os
+import threading
+import time
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from . import __version__, download, guide_parse
+from .library import HAVE_LIBZIM, Library
+from .settings import Settings
+
+STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+CHECK_EVERY_S = 30 * 24 * 3600
+CREDIT = ("Repair guides from iFixit (ifixit.com), shared under CC BY-NC-SA 3.0. "
+          "Offline copy made by Kiwix.")
+_LOCAL = {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
+
+TOOLBAR = (
+    '<div style="position:sticky;top:0;z-index:99999;background:#1f2937;color:#fff;font:15px system-ui,sans-serif;'
+    'padding:8px 12px;display:flex;gap:16px;align-items:center">'
+    '<a href="/" style="color:#fff;font-weight:600;text-decoration:none">&#8592; RepairBench search</a>{extra}'
+    '<span style="margin-left:auto;opacity:.75;font-size:13px">From iFixit, CC BY-NC-SA</span></div>'
+)
+
+
+class App:
+    def __init__(self, data_dir, listing_url=download.LISTING_URL):
+        self.data_dir = data_dir
+        os.makedirs(data_dir, exist_ok=True)
+        self.settings = Settings(data_dir)
+        self.listing_url = listing_url
+        self.downloader = download.Downloader(data_dir)
+        self.library = None
+        self.load_error = ""
+        self._open_lock = threading.Lock()
+        self.open_file(self.settings["file"] or self._newest_local())
+
+    # -- the offline file --
+    def _local_files(self):
+        lang = self.settings["language"]
+        return sorted(os.path.basename(p) for p in glob.glob(os.path.join(self.data_dir, f"ifixit_{lang}_all_*.zim")))
+
+    def _newest_local(self):
+        files = self._local_files()
+        return files[-1] if files else ""
+
+    def open_file(self, name):
+        if not name:
+            return False
+        path = os.path.join(self.data_dir, os.path.basename(name))
+        if not os.path.exists(path):
+            self.load_error = ""
+            return False
+        try:
+            lib = Library(path)
+        except Exception as e:
+            self.load_error = f"Couldn't open {os.path.basename(path)}: {e}"
+            return False
+        with self._open_lock:
+            self.library = lib
+            self.load_error = ""
+        self.settings.update(file=os.path.basename(path))
+        return True
+
+    def _after_download(self, final_path):
+        """Runs when a download finishes: make sure the file opens, then switch to it."""
+        if self.open_file(final_path):
+            return True, ""
+        return False, self.load_error or "The downloaded file didn't open."
+
+    def check_for_update(self, force=False):
+        if not force and time.time() - self.settings["last_update_check"] < CHECK_EVERY_S:
+            return self.update_info()
+        try:
+            found = download.fetch_newest(self.listing_url, self.settings["language"])
+        except Exception as e:
+            return {**self.update_info(), "error": f"Couldn't reach Kiwix to check: {e}"}
+        if found:
+            name, version, url = found
+            self.settings.update(last_update_check=time.time(), newest_seen=version, newest_url=url, newest_file=name)
+        else:
+            self.settings.update(last_update_check=time.time())
+        return self.update_info()
+
+    def update_info(self):
+        have = download.version_of(self.settings["file"]) if self.library else None
+        newest = self.settings["newest_seen"] or None
+        return {"have": have, "newest": newest, "newest_file": self.settings["newest_file"],
+                "newer_available": bool(newest and (have is None or newest > have)),
+                "last_check": self.settings["last_update_check"]}
+
+    def start_download(self):
+        info = self.update_info()
+        if not self.settings["newest_url"]:
+            info = self.check_for_update(force=True)
+            if info.get("error"):
+                raise RuntimeError(info["error"])
+        url, name = self.settings["newest_url"], self.settings["newest_file"]
+        if not url or not name:
+            raise RuntimeError("Kiwix's list didn't show an iFixit file to download.")
+        return self.downloader.start(url, name, on_done=self._after_download)
+
+    def status(self):
+        lib = self.library
+        older = [f for f in self._local_files() if lib and f != self.settings["file"]]
+        return {"version": __version__, "libzim_installed": HAVE_LIBZIM, "ready": lib is not None,
+                "file": lib.info() if lib else None, "load_error": self.load_error,
+                "download": self.downloader.progress(), "update": self.update_info(),
+                "share_on_network": self.settings["share_on_network"], "port": self.settings["port"],
+                "older_files": [{"name": f, "size_bytes": os.path.getsize(os.path.join(self.data_dir, f))} for f in older],
+                "credit": CREDIT}
+
+    def delete_old(self, name):
+        name = os.path.basename(name)
+        if name == self.settings["file"] or name not in self._local_files():
+            raise ValueError("That file isn't an older copy.")
+        os.remove(os.path.join(self.data_dir, name))
+
+
+def make_handler(app):
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "RepairBench/" + __version__
+
+        def log_message(self, fmt, *args):     # keep the window quiet
+            pass
+
+        # -- replies --
+        def _send(self, code, body, ctype="application/json; charset=utf-8", extra=None):
+            if isinstance(body, (dict, list)):
+                body = json.dumps(body).encode("utf-8")
+            elif isinstance(body, str):
+                body = body.encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            for k, v in (extra or {}).items():
+                self.send_header(k, v)
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(body)
+
+        def _static(self, name):
+            path = os.path.join(STATIC_DIR, name)
+            if not os.path.isfile(path):
+                return self._send(404, {"error": "not found"})
+            with open(path, "rb") as f:
+                data = f.read()
+            ctype = mimetypes.guess_type(path)[0] or "application/octet-stream"
+            if ctype.startswith("text/") or ctype.endswith("javascript"):
+                ctype += "; charset=utf-8"
+            self._send(200, data, ctype, {"Cache-Control": "no-cache"})
+
+        def _need_library(self):
+            if app.library is None:
+                self._send(503, {"error": "No guides file yet. Open RepairBench's Setup page to download it."})
+                return None
+            return app.library
+
+        # -- GET --
+        def do_HEAD(self):
+            self.do_GET()
+
+        def do_GET(self):
+            url = urllib.parse.urlsplit(self.path)
+            q = urllib.parse.parse_qs(url.query)
+            route = url.path
+            if route in ("/", "/index.html"):
+                return self._static("index.html")
+            if route == "/guide":
+                return self._static("guide.html")
+            if route == "/setup":
+                return self._static("setup.html")
+            if route.startswith("/static/"):
+                return self._static(os.path.basename(route))
+            if route == "/api/status":
+                return self._send(200, app.status())
+            if route == "/api/search":
+                lib = self._need_library()
+                if lib is None:
+                    return
+                limit = max(1, min(50, int((q.get("limit") or ["20"])[0] or 20)))
+                query = (q.get("q") or [""])[0]
+                return self._send(200, {"query": query, "results": lib.search(query, limit), "credit": CREDIT})
+            if route == "/api/guide":
+                lib = self._need_library()
+                if lib is None:
+                    return
+                path = (q.get("path") or [""])[0]
+                try:
+                    g = lib.guide(path)
+                except KeyError:
+                    return self._send(404, {"error": "That guide isn't in the offline file."})
+                if (q.get("format") or ["json"])[0] == "text":
+                    return self._send(200, {"path": g["path"], "title": g["title"], "ifixit_url": g["ifixit_url"],
+                                            "text": guide_parse.guide_as_text(g), "credit": CREDIT})
+                return self._send(200, {**g, "credit": CREDIT})
+            if route.startswith("/zim/"):
+                return self._zim(urllib.parse.unquote(route[len("/zim/"):]))
+            self._send(404, {"error": "not found"})
+
+        def _zim(self, path):
+            lib = self._need_library()
+            if lib is None:
+                return
+            try:
+                content, mime, real = lib.get(path)
+            except KeyError:
+                return self._send(404, "That page isn't in the offline file.", "text/plain; charset=utf-8")
+            if real != path.lstrip("/"):
+                return self._send(302, b"", "text/plain", {"Location": "/zim/" + urllib.parse.quote(real)})
+            if "html" in mime:
+                extra = ""
+                if guide_parse.is_guide_path(real):
+                    extra = (f'<a href="/guide?path={urllib.parse.quote(real)}" style="color:#fff">Step view</a>'
+                             f'<a href="{guide_parse.ifixit_url(real)}" target="_blank" rel="noopener" style="color:#fff">On iFixit</a>')
+                html = content.decode("utf-8", "replace")
+                bar = TOOLBAR.format(extra=extra)
+                i = html.lower().find("<body")
+                j = html.find(">", i) if i >= 0 else -1
+                html = html[:j + 1] + bar + html[j + 1:] if j >= 0 else bar + html
+                return self._send(200, html, "text/html; charset=utf-8")
+            self._send(200, content, mime or "application/octet-stream", {"Cache-Control": "max-age=86400"})
+
+        # -- POST (this computer only) --
+        def do_POST(self):
+            local = self.client_address[0] in _LOCAL
+            # A page on another site can't send this header without the browser asking first, which we never allow.
+            if not local or self.headers.get("X-RepairBench") != "1":
+                return self._send(403, {"error": "Changes can only be made on the workbench computer."})
+            length = int(self.headers.get("Content-Length") or 0)
+            try:
+                body = json.loads(self.rfile.read(length) or b"{}") if length else {}
+            except ValueError:
+                body = {}
+            route = urllib.parse.urlsplit(self.path).path
+            try:
+                if route == "/api/download":
+                    started = app.start_download()
+                    return self._send(200, {"started": started, "download": app.downloader.progress()})
+                if route == "/api/download/stop":
+                    app.downloader.stop()
+                    return self._send(200, {"ok": True})
+                if route == "/api/check-update":
+                    return self._send(200, app.check_for_update(force=True))
+                if route == "/api/settings":
+                    if "share_on_network" in body:
+                        app.settings.update(share_on_network=bool(body["share_on_network"]))
+                    return self._send(200, {"ok": True, "restart_needed": True})
+                if route == "/api/delete-old":
+                    app.delete_old(str(body.get("name", "")))
+                    return self._send(200, {"ok": True})
+            except (RuntimeError, ValueError, OSError) as e:
+                return self._send(400, {"error": str(e)})
+            self._send(404, {"error": "not found"})
+
+    return Handler
+
+
+def serve(data_dir, open_browser=True, port=None):
+    app = App(data_dir)
+    port = port or app.settings["port"]
+    host = "0.0.0.0" if app.settings["share_on_network"] else "127.0.0.1"
+    httpd = ThreadingHTTPServer((host, port), make_handler(app))
+    threading.Thread(target=app.check_for_update, daemon=True).start()   # at most once a month
+    url = f"http://localhost:{port}/" + ("" if app.library else "setup")
+    print(f"RepairBench {__version__} is running at {url}")
+    if app.settings["share_on_network"]:
+        print(f"Other computers at home can reach it on port {port} at this computer's address.")
+    print("Leave this window open while you use it. Close it to stop RepairBench.")
+    if open_browser:
+        import webbrowser
+        threading.Timer(1.0, lambda: webbrowser.open(url)).start()
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        httpd.server_close()

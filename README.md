@@ -1,0 +1,61 @@
+# RepairBench
+
+Offline repair guide search for the workbench. Search for a device or part, then follow the disassembly and
+reassembly steps with big photos, the tools and parts lists, and a link back to the guide on iFixit.
+It runs on the workbench computer and works with no internet once the guides file is downloaded.
+
+The guides come from [iFixit](https://www.ifixit.com). Kiwix, iFixit's partner for offline copies, packs them into a
+single file: about 4 GB for English, last updated December 2026.
+
+## Setup (Windows)
+
+1. Install Python 3.11 or newer from <https://www.python.org/downloads/>. Tick **Add python.exe to PATH** in the installer.
+2. Download this repo (green **Code** button, then **Download ZIP**) and unzip it somewhere, like `C:\RepairBench`.
+3. Double-click **start_repairbench.bat**. The first start installs the one package it needs (`libzim`).
+   A browser tab opens at <http://localhost:8765>.
+4. On the **Setup** page, press **Download the guides**. It's about 4 GB. You can pause, close RepairBench, or lose
+   the connection, and it picks up where it left off next time.
+
+Leave the black window open while you use RepairBench. Closing it stops RepairBench.
+
+On Linux or macOS, run `./start_repairbench.sh` instead.
+
+## Using it
+
+- **Search:** type the device and the job, like `ps5 stick drift`, `MacBook Air battery` or `ribbon cable`.
+  Common bench shorthand like PS5, MBP and Joy-Con gets spelled out to match iFixit's titles.
+- **Guide view:** shows tools and parts first, then every step. **One step at a time** shows one big step on the
+  screen. Use **Next**/**Back**, or the arrow keys or the space bar. Click a photo to fill the screen.
+- **Original page** opens the guide as iFixit laid it out, including device pages with all their guides.
+
+## Newer guides
+
+Kiwix puts out a new file from time to time. Once a month RepairBench checks Kiwix's list and, if there's a newer
+file, shows **Download the newer file** on Setup. It never downloads on its own. When the new file is in,
+RepairBench switches to it, and Setup offers to delete the older one.
+
+## Letting Buddy (or another computer) search
+
+On Setup, turn on **Share with other computers at home**, then restart RepairBench. Windows may ask whether to allow
+it on your network: pick **Private networks**. Other computers can then use the read-only API at
+`http://<workbench computer's address>:8765`. Changes such as downloads and settings are only accepted on the
+workbench computer itself.
+
+| Call | What it gives |
+| --- | --- |
+| `GET /api/status` | whether a guides file is loaded, its date and size |
+| `GET /api/search?q=ps5+controller&limit=5` | matching guides: title, path, difficulty, time, step count |
+| `GET /api/guide?path=<path>` | one guide as JSON: tools, parts, and each step's text and photos |
+| `GET /api/guide?path=<path>&format=text` | the same guide as plain text, for an assistant to read |
+
+## Tests
+
+Double-click `run_tests.bat` (after the first start), or run `python -m unittest discover -s tests`. The tests build
+a tiny sample file, so they don't need the 4 GB download.
+
+## License of the guides
+
+iFixit's guides are shared under [CC BY-NC-SA 3.0](https://www.ifixit.com/Info/Licensing): fine for personal,
+non-commercial use with credit to iFixit and a link to each guide. RepairBench shows that credit on every page and
+links each guide to its page on iFixit. iFixit's terms don't allow using the guides to train AI models, and
+RepairBench doesn't. An assistant reading a guide to answer your question is a different thing from training.
