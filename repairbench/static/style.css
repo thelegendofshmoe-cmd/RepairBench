@@ -54,3 +54,26 @@ button:disabled { opacity:.5; cursor:default; }
 .zoom.on { display:flex; }
 progress { width:100%; height:22px; }
 footer.credit { max-width:1100px; margin:20px auto; padding:0 20px 30px; font-size:14px; color:var(--muted); }
+
+/* phones */
+header.top { flex-wrap:wrap; }
+.one-step .step .photos img.main { max-height:62vh; object-fit:contain; }
+@media (max-width:800px) { .one-step .step .body { grid-template-columns:1fr; } }
+@media (max-width:600px) {
+  body { font-size:17px; }
+  header.top { padding:10px 14px; gap:8px 14px; }
+  header.top .brand { font-size:20px; }
+  header.top nav { margin-left:0; gap:14px; flex-wrap:wrap; font-size:16px; }
+  main { padding:12px; }
+  .search { flex-direction:column; }
+  .search input { font-size:20px; padding:12px; }
+  .search button { width:100%; }
+  .result img { width:84px; height:64px; }
+  .result h3 { font-size:18px; }
+  .step h2 { font-size:20px; }
+  .lines, .one-step .lines { font-size:19px; }
+  .stepbar { padding:8px 10px; gap:6px; flex-wrap:wrap; }
+  .stepbar #mode { order:3; width:100%; font-size:16px; padding:8px; }
+  .stepbar button { font-size:20px; padding:12px 20px; }
+  .card { padding:12px; }
+}

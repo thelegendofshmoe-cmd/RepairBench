@@ -251,6 +251,19 @@ class ServerTests(unittest.TestCase):
         t = json.loads(self.get("/api/guide?format=text&path=" + urllib.request.quote(PS5))[2])
         self.assertIn("Step 1:", t["text"])
 
+    def test_phone_install_files(self):
+        code, ctype, body = self.get("/static/manifest.webmanifest")
+        self.assertEqual(ctype.split(";")[0], "application/manifest+json")
+        m = json.loads(body)
+        self.assertEqual(m["start_url"], "/")
+        for icon in m["icons"]:
+            code, ctype, png = self.get(icon["src"])
+            self.assertEqual(ctype, "image/png")
+            self.assertTrue(png.startswith(b"\x89PNG"))
+        for page in ("/", "/guide", "/setup"):
+            self.assertIn(b'rel="manifest"', self.get(page)[2], page)
+        self.assertTrue(json.loads(self.get("/api/status")[2])["this_computer"])
+
     def test_raw_pages_images_and_toolbar(self):
         code, ctype, body = self.get("/zim/" + PS5)
         self.assertIn("text/html", ctype)

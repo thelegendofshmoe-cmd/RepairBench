@@ -49,6 +49,21 @@ workbench computer itself.
 | `GET /api/guide?path=<path>` | one guide as JSON: tools, parts, and each step's text and photos |
 | `GET /api/guide?path=<path>&format=text` | the same guide as plain text, for an assistant to read |
 
+## On your phone
+
+**At home (reads from the workbench computer):** on Setup, turn on **Share with other computers at home** and
+restart RepairBench. On the phone, connected to the home Wi-Fi, open the address Setup shows under **Use it on your
+phone** (like `http://192.168.1.50:8765`) in Chrome. Tap the **⋮** menu, then **Add to Home screen**. RepairBench then
+has its own icon on the phone. The pages fit a phone screen, guides open one step at a time, and you swipe left or
+right to move between steps. The workbench computer has to be on and running RepairBench, and settings can only be
+changed on the workbench computer itself.
+
+**Away from home (works with no internet):** install **Kiwix** from Google Play and give it the same guides file
+(`ifixit_en_all_....zim` from RepairBench's `data` folder, about 4 GB, so it needs that much free space on the phone
+or its SD card). Copy it over with a USB cable into the phone's `Android/media/org.kiwix.kiwixmobile/` folder, or pick
+it with Kiwix's own file button and let Kiwix move it there. Kiwix shows iFixit's guides as they are on iFixit, without
+RepairBench's step view.
+
 ## Automatic updates
 
 RepairBench keeps its own code up to date from its GitHub repo. If the repo is public, that needs nothing from you.

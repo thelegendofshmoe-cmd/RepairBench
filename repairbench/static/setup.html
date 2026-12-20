@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="/static/manifest.webmanifest"><link rel="icon" href="/static/icon-192.png"><meta name="theme-color" content="#1d4ed8">
 <title>Setup - RepairBench</title><link rel="stylesheet" href="/static/style.css"></head>
 <body>
 <header class="top"><a class="brand" href="/">RepairBench</a><nav><a href="/">Search</a></nav></header>
@@ -16,6 +17,12 @@
     <p>Turn this on so Buddy, on another computer at home, can look up guides here. Restart RepairBench after changing it. Windows may ask once whether to allow it on your network: pick Private networks.</p>
     <label style="font-size:20px"><input type="checkbox" id="share" style="width:22px;height:22px"> Share with other computers at home</label>
     <p id="addr" class="muted small"></p>
+  </section>
+  <section class="card" style="margin-bottom:16px">
+    <h2 style="margin-top:0">Use it on your phone</h2>
+    <p>At home: turn on <b>Share with other computers at home</b> above and restart RepairBench. Then, on the phone, connected to the home Wi-Fi, open the address below in Chrome, tap the <b>&#8942;</b> menu, then <b>Add to Home screen</b>. The workbench computer has to be on and running RepairBench.</p>
+    <p id="phoneaddr" style="font-size:22px;font-weight:600"></p>
+    <p class="small muted">Away from home: Kiwix's Android app can open this same guides file on the phone. See "On your phone" in RepairBench's README.</p>
   </section>
   <section class="card" style="margin-bottom:16px">
     <h2 style="margin-top:0">Updates for RepairBench</h2>
@@ -69,6 +76,10 @@ async function refresh() {
   document.getElementById("addr").textContent = !s.share_on_network ? "RepairBench is using port " + s.port + " on this computer." : s.lan_address
     ? "Address for Buddy's setting: http://" + s.lan_address + ":" + s.port
     : "Buddy's setting for RepairBench should be this computer's address with port " + s.port + ", like http://192.168.1.50:" + s.port;
+  document.getElementById("phoneaddr").textContent = s.share_on_network
+    ? (s.lan_address ? "http://" + s.lan_address + ":" + s.port : "This computer's address with port " + s.port)
+    : "Turn on sharing first.";
+  if (!s.this_computer) say("You're looking at the workbench computer's Setup from another device. Changes here can only be made on the workbench computer.");
   const old = s.older_files || [];
   document.getElementById("oldbox").hidden = !old.length;
   document.getElementById("old").innerHTML = old.map(o => '<p>' + esc(o.name) + ' (' + gb(o.size_bytes) + ') <button class="quiet" data-name="' + esc(o.name) + '">Delete</button></p>').join("");

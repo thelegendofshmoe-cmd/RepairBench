@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="/static/manifest.webmanifest"><link rel="icon" href="/static/icon-192.png"><meta name="theme-color" content="#1d4ed8">
 <title>Guide - RepairBench</title><link rel="stylesheet" href="/static/style.css"></head>
 <body>
 <header class="top"><a class="brand" href="/">RepairBench</a>
@@ -16,7 +17,9 @@
 <script>
 const path = new URLSearchParams(location.search).get("path") || "";
 const main = document.getElementById("main");
-let g = null, current = 0, oneStep = localStorage.getItem("rb-one-step") === "1";
+const savedMode = localStorage.getItem("rb-one-step");
+// one step at a time is the default on a phone-sized screen, until it's changed with the button
+let g = null, current = 0, oneStep = savedMode === null ? window.matchMedia("(max-width: 600px)").matches : savedMode === "1";
 
 function lineClass(ln) { return ["lv" + Math.min(ln.level || 0, 2), ln.kind || ""].join(" "); }
 function render() {
@@ -58,6 +61,17 @@ function show(i, scroll) {
 document.getElementById("next").onclick = () => show(current + 1);
 document.getElementById("prev").onclick = () => show(current - 1);
 document.getElementById("mode").onclick = () => { oneStep = !oneStep; localStorage.setItem("rb-one-step", oneStep ? "1" : "0"); show(current); };
+// on a phone: swipe left for the next step, right for the one before (one step at a time only)
+let touchX = null, touchY = null;
+document.addEventListener("touchstart", e => {
+  if (e.touches.length === 1) { touchX = e.touches[0].clientX; touchY = e.touches[0].clientY; } else touchX = null;
+}, {passive: true});
+document.addEventListener("touchend", e => {
+  if (touchX === null || !oneStep || document.getElementById("zoom").classList.contains("on")) return;
+  const dx = e.changedTouches[0].clientX - touchX, dy = e.changedTouches[0].clientY - touchY;
+  touchX = null;
+  if (Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy)) show(current + (dx < 0 ? 1 : -1));
+}, {passive: true});
 document.getElementById("zoom").onclick = () => document.getElementById("zoom").classList.remove("on");
 document.addEventListener("keydown", e => {
   if (e.target.tagName === "INPUT") return;

@@ -14,6 +14,8 @@ Changes (download, settings, deleting an old file) are only accepted from this c
 import glob
 import json
 import mimetypes
+
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 import os
 import socket
 import threading
@@ -195,7 +197,7 @@ def make_handler(app):
             if route.startswith("/static/"):
                 return self._static(os.path.basename(route))
             if route == "/api/status":
-                return self._send(200, app.status())
+                return self._send(200, {**app.status(), "this_computer": self.client_address[0] in _LOCAL})
             if route == "/api/search":
                 lib = self._need_library()
                 if lib is None:
