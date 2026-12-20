@@ -34,6 +34,26 @@ CHECK_EVERY_S = 30 * 24 * 3600
 CREDIT = ("Repair guides from iFixit (ifixit.com), shared under CC BY-NC-SA 3.0. "
           "Offline copy made by Kiwix.")
 _LOCAL = {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
+_LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+# Headers a proxy on this computer adds, like Tailscale Serve giving the phone a secure https address.
+_PROXY_HEADERS = ("Tailscale-User-Login", "Tailscale-User-Name", "X-Forwarded-For", "X-Forwarded-Host", "Forwarded")
+
+
+def from_this_computer(client_ip, headers):
+    """True only for a browser or program on this computer itself.
+
+    Tailscale Serve passes the phone's requests on from 127.0.0.1, so the address alone isn't enough:
+    a request that came through a proxy, or that names another host, is from another device."""
+    if client_ip not in _LOCAL:
+        return False
+    if any(headers.get(h) for h in _PROXY_HEADERS):
+        return False
+    host = (headers.get("Host") or "").strip().lower()
+    if host.startswith("["):
+        host = host[1:host.find("]")] if "]" in host else host[1:]
+    elif host.count(":") == 1:
+        host = host.split(":")[0]
+    return host in _LOCAL_HOSTS
 PHOTO_ROUTES = ("/api/photo-look", "/api/photo-result")
 
 TOOLBAR = (
@@ -202,7 +222,7 @@ def make_handler(app):
             if route.startswith("/static/"):
                 return self._static(os.path.basename(route))
             if route == "/api/status":
-                return self._send(200, {**app.status(), "this_computer": self.client_address[0] in _LOCAL})
+                return self._send(200, {**app.status(), "this_computer": from_this_computer(self.client_address[0], self.headers)})
             if route == "/api/search":
                 lib = self._need_library()
                 if lib is None:
@@ -252,7 +272,7 @@ def make_handler(app):
 
         # -- POST (this computer only, except the Photo button) --
         def do_POST(self):
-            local = self.client_address[0] in _LOCAL
+            local = from_this_computer(self.client_address[0], self.headers)
             route = urllib.parse.urlsplit(self.path).path
             # A page on another site can't send this header without the browser asking first, which we never allow.
             if self.headers.get("X-RepairBench") != "1":

@@ -249,6 +249,20 @@ class TailscaleTests(unittest.TestCase):
 
 
 @unittest.skipUnless(HAVE_LIBZIM, "libzim not installed")
+class LocalCheckTests(unittest.TestCase):
+    def test_from_this_computer(self):
+        from repairbench.server import from_this_computer as here
+        self.assertTrue(here("127.0.0.1", {"Host": "127.0.0.1:8766"}))
+        self.assertTrue(here("127.0.0.1", {"Host": "localhost:8766"}))
+        self.assertTrue(here("::1", {"Host": "[::1]:8766"}))
+        self.assertTrue(here("127.0.0.1", {"Host": "LOCALHOST"}))
+        self.assertFalse(here("100.64.0.5", {"Host": "127.0.0.1:8766"}))
+        self.assertFalse(here("127.0.0.1", {}))
+        self.assertFalse(here("127.0.0.1", {"Host": "tower.tail1234.ts.net"}))
+        self.assertFalse(here("127.0.0.1", {"Host": "127.0.0.1:8766", "Tailscale-User-Login": "a@b.c"}))
+        self.assertFalse(here("127.0.0.1", {"Host": "127.0.0.1:8766", "Forwarded": "for=100.64.0.5"}))
+
+
 class ServerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -375,6 +389,35 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.post("/api/restart")[0], 200)
         self.assertEqual(restarted, [1])
         self.assertEqual(self.post("/api/restart", header=False)[0], 403)
+
+    def post_as(self, path, body, headers):
+        req = urllib.request.Request(self.base + path, data=json.dumps(body).encode(), method="POST",
+                                     headers={"Content-Type": "application/json", "X-RepairBench": "1", **headers})
+        try:
+            with urllib.request.urlopen(req) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    def test_phone_through_tailscale_https_is_not_this_computer(self):
+        # Tailscale Serve hands the phone's requests on from 127.0.0.1, with its own headers and the phone's host name.
+        restarted = []
+        self.app.restart = lambda: restarted.append(1)
+        for headers in ({"Tailscale-User-Login": "someone@example.com"},
+                        {"X-Forwarded-For": "100.64.0.5"},
+                        {"X-Forwarded-Host": "tower.tail1234.ts.net:8443"},
+                        {"Host": "tower.tail1234.ts.net:8443"}):
+            code, body = self.post_as("/api/settings", {"share_on_network": True}, headers)
+            self.assertEqual(code, 403, headers)
+            self.assertEqual(self.post_as("/api/restart", {}, headers)[0], 403, headers)
+            req = urllib.request.Request(self.base + "/api/status", headers=headers)
+            with urllib.request.urlopen(req) as r:
+                self.assertFalse(json.loads(r.read())["this_computer"], headers)
+        self.assertFalse(self.app.settings["share_on_network"])
+        self.assertEqual(restarted, [])
+        # The Photo button still works from the phone that way.
+        code, body = self.post_as("/api/photo-look", {"image": "x"}, {"Tailscale-User-Login": "someone@example.com"})
+        self.assertNotEqual(code, 403)
 
     def test_update_check_failure_is_reported(self):
         code, body = self.post("/api/check-update")

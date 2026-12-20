@@ -91,6 +91,12 @@ from the words in each guide, so they can miss something: they're a reminder, no
 
 ## On your phone
 
+**As an installed app (best):** if Buddy runs on the same computer, press **Set up the secure address** on Buddy's
+RepairBench card. Buddy asks Tailscale to give RepairBench an `https://` address on your tower's Tailscale name, like
+`https://tower.tail1234.ts.net:8443/`. Open that on the phone in Chrome, tap the **⋮** menu, then **Install app**.
+Chrome only installs web apps from an `https://` address, which is why the plain `http://` addresses below only make
+a shortcut. Sharing with other computers at home doesn't need to be on for this.
+
 **Reading from the computer that runs RepairBench:** on Setup, turn on **Share with other computers at home** and
 restart RepairBench. On the phone, open the address Setup shows under **Use it on your phone** in Chrome: the home one
 (like `http://192.168.1.50:8765`) on the home Wi-Fi, or the Tailscale one from anywhere Tailscale is on. Tap the **⋮** menu, then **Add to Home screen**. RepairBench then

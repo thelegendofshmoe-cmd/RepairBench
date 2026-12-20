@@ -80,7 +80,8 @@ async function refresh() {
   const ts = s.tailscale_address ? "Tailscale: http://" + s.tailscale_address + ":" + s.port : "";
   document.getElementById("phoneaddr").innerText = s.share_on_network
     ? [s.lan_address ? "Home: http://" + s.lan_address + ":" + s.port : "Home: this computer's address with port " + s.port, ts].filter(Boolean).join("\n")
-    : "Turn on sharing first.";
+    : "Turn on sharing first, or let Buddy set up a secure https address on his RepairBench card. The https address is the one Chrome can install as an app.";
+  if (location.protocol === "https:") document.getElementById("phoneaddr").innerText = "You're on the secure address: " + location.origin + ". Chrome can install RepairBench from here.";
   if (s.share_on_network && ts) document.getElementById("addr").textContent += " " + ts + " (from anywhere Tailscale is on).";
   document.getElementById("photolink").textContent = s.photo && s.photo.linked
     ? "Photo button: linked to Buddy on this computer. Take a photo of a part on the search page and Buddy says what it is."
