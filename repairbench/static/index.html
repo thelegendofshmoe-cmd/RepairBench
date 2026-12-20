@@ -6,7 +6,9 @@
 <header class="top"><a class="brand" href="/">RepairBench</a><nav><a href="#" id="kidtoggle">Kid mode</a><a href="/setup">Setup</a></nav></header>
 <main>
   <div id="notice"></div>
-  <form class="search" id="f"><input id="q" type="search" placeholder="What are you fixing? e.g. PS5 controller stick" autofocus autocomplete="off"><button>Search</button></form>
+  <form class="search" id="f"><input id="q" type="search" placeholder="What are you fixing? e.g. PS5 controller stick" autofocus autocomplete="off"><button>Search</button><button type="button" class="quiet" id="photobtn" hidden>Photo</button></form>
+  <input type="file" id="photofile" accept="image/*" capture="environment" hidden>
+  <div id="photo"></div>
   <div id="out" class="results"></div>
 </main>
 <footer class="credit" id="credit"></footer>
@@ -24,22 +26,80 @@ async function boot() {
   if (!s.libzim_installed) n.innerHTML = '<div class="notice bad">The libzim package is missing. Close this window and run start_repairbench.bat again.</div>';
   else if (!s.ready) n.innerHTML = '<div class="notice warn">No guides yet. <a href="/setup">Open Setup</a> to download the iFixit guides file (about 4 GB).</div>';
   else if (s.update.newer_available) n.innerHTML = '<div class="notice">A newer guides file (' + esc(s.update.newest) + ') is out. <a href="/setup">Get it on Setup</a>.</div>';
+  document.getElementById("photobtn").hidden = !s.photo || !s.photo.linked || !s.ready;
   const start = new URLSearchParams(location.search).get("q");
   if (start) { q.value = start; run(start); }
+}
+function cards(results) {
+  return results.map(r => {
+      if (r.kind === "device") return '<a class="card result" href="' + zimUrl(r.path) + '"><div><h3>' + esc(r.title) + '</h3><div class="muted small">Device page: all its guides and parts</div></div></a>';
+      const chips = [r.kind === "teardown" ? "Teardown" : "", r.difficulty, r.time_required, r.steps ? r.steps + " steps" : ""].filter(Boolean)
+        .map(c => '<span class="chip">' + esc(c) + '</span>').join("");
+      const img = r.image ? '<img loading="lazy" src="' + zimUrl(r.image) + '" alt="">' : '<img alt="">';
+      return '<a class="card result" href="/guide?path=' + encodeURIComponent(r.path) + '">' + img + '<div><h3>' + esc(r.title) + '</h3><div class="chips">' + chips + '</div><div class="muted small">' + esc(r.summary || "") + '</div></div></a>';
+  }).join("");
 }
 async function run(text) {
   out.innerHTML = '<p class="muted">Searching...</p>';
   try {
     const d = await api("/api/search?q=" + encodeURIComponent(text) + "&limit=25");
     if (!d.results.length) { out.innerHTML = '<p class="muted">No guides matched. Try the device name, or fewer words.</p>'; return; }
-    out.innerHTML = d.results.map(r => {
-      if (r.kind === "device") return '<a class="card result" href="' + zimUrl(r.path) + '"><div><h3>' + esc(r.title) + '</h3><div class="muted small">Device page: all its guides and parts</div></div></a>';
-      const chips = [r.kind === "teardown" ? "Teardown" : "", r.difficulty, r.time_required, r.steps ? r.steps + " steps" : ""].filter(Boolean)
-        .map(c => '<span class="chip">' + esc(c) + '</span>').join("");
-      const img = r.image ? '<img loading="lazy" src="' + zimUrl(r.image) + '" alt="">' : '<img alt="">';
-      return '<a class="card result" href="/guide?path=' + encodeURIComponent(r.path) + '">' + img + '<div><h3>' + esc(r.title) + '</h3><div class="chips">' + chips + '</div><div class="muted small">' + esc(r.summary || "") + '</div></div></a>';
-    }).join("");
+    out.innerHTML = cards(d.results);
   } catch (e) { out.innerHTML = '<div class="notice bad">' + esc(e.message) + '</div>'; }
+}
+
+// The Photo button: Buddy, on this computer, says what the part is, and the guides for it show here.
+const photoBox = document.getElementById("photo"), photoFile = document.getElementById("photofile");
+let photoTurn = 0;
+document.getElementById("photobtn").onclick = () => { photoFile.value = ""; photoFile.click(); };
+photoFile.onchange = () => { if (photoFile.files[0]) lookAt(photoFile.files[0]); };
+function shrink(file) {             // a phone photo is often 5 MB or more: send a 1600 px JPEG instead
+  return new Promise((done, fail) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      done(c.toDataURL("image/jpeg", 0.88));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); fail(new Error("That file isn't a photo this browser can open.")); };
+    img.src = url;
+  });
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function photoNote(text, bad) { photoBox.innerHTML = '<div class="notice' + (bad ? ' bad' : '') + '">' + esc(text) + '</div>'; }
+async function lookAt(file) {
+  const turn = ++photoTurn;
+  out.innerHTML = "";
+  photoNote("Getting the photo ready...");
+  try {
+    const image = await shrink(file);
+    photoBox.innerHTML = '<div class="card photo"><img class="photoshot" alt="Your photo" src="' + image + '"><p class="muted" id="photostate">Sending it to Buddy...</p></div>';
+    let r = await post("/api/photo-look", {image});
+    const id = r.id;
+    for (let tries = 0; turn === photoTurn && tries < 400; tries++) {
+      if (r.state === "done") return showPhoto(r, image);
+      if (["failed", "stopped", "unknown"].includes(r.state)) throw new Error(r.error || "Buddy couldn't look at it.");
+      const st = document.getElementById("photostate");
+      if (st) st.textContent = r.state === "waiting" ? "Buddy is busy with something else. Your photo is " + (r.place > 1 ? r.place + " in line." : "next.") : "Buddy is looking at it...";
+      await sleep(1500);
+      r = await post("/api/photo-result", {id});
+    }
+    if (turn === photoTurn) throw new Error("Buddy is taking too long. Try again in a bit.");
+  } catch (e) { if (turn === photoTurn) photoNote(e.message, true); }
+}
+function showPhoto(r, image) {
+  const a = r.answer, sure = {high: "Buddy is fairly sure", medium: "Buddy thinks so", low: "Buddy isn't sure"}[a.sure] || "";
+  const chips = r.searched.map(q => '<a class="chip" href="/?q=' + encodeURIComponent(q) + '">' + esc(q) + '</a>').join("");
+  const nums = a.model_numbers.length ? '<p class="small">Printed on it: ' + a.model_numbers.map(esc).join(", ") + '</p>' : "";
+  photoBox.innerHTML = '<div class="card photo"><img class="photoshot" alt="Your photo" src="' + image + '"><div>'
+    + '<h3>' + esc(a.what || "Buddy couldn't tell what this is") + '</h3>'
+    + '<p class="muted small">' + esc(sure) + (a.why ? ": " + esc(a.why) : ".") + '</p>' + nums
+    + (a.note ? '<p class="muted small">' + esc(a.note) + '</p>' : "")
+    + '<div class="chips">Searched: ' + chips + '</div></div></div>';
+  out.innerHTML = r.results.length ? cards(r.results) : '<p class="muted">No guides matched what Buddy saw. Try a search with the device name, or a closer photo of its label.</p>';
 }
 document.getElementById("f").addEventListener("submit", ev => {
   ev.preventDefault();

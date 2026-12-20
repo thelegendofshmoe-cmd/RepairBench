@@ -59,6 +59,20 @@ Python on private networks.
 | `GET /api/guide?path=<path>` | one guide as JSON: tools, parts, and each step's text and photos |
 | `GET /api/guide?path=<path>&format=text` | the same guide as plain text, for an assistant to read |
 
+## The Photo button: what part is this?
+
+When [Buddy](https://github.com/thelegendofshmoe-cmd/buddy) runs on the same computer, the search page gets a
+**Photo** button. On a phone it opens the camera. Take a picture of a part or a device (with its label showing, if it
+has one) and Buddy says what it is; the guides for it show underneath, with the searches it used as chips you can tap.
+
+- Buddy links up by himself: he tells RepairBench his address on this computer and a key, and RepairBench only takes
+  that from this computer. Setup shows whether it's linked.
+- The photo goes to Buddy on this computer only and waits its turn behind whatever else he's doing. His picture model
+  looks at it, and his optional label reader reads printed model numbers. Nothing is sent anywhere else.
+- RepairBench searches its own offline file with Buddy's words, so the guides never go through an AI model and nothing
+  learns from them (iFixit's terms don't allow AI training on their guides).
+- Other computers can use the Photo button once sharing is on, the same as search. It changes nothing on this computer.
+
 ## Kid mode
 
 Tap **Kid mode** at the top of the search page or a guide (tap it again, or **Grown-up view**, to go back). It works the

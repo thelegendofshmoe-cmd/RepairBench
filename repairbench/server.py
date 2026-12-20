@@ -9,7 +9,8 @@ Read-only API (other computers can use it once "share on network" is on, e.g. Bu
   GET /api/status
   GET /api/search?q=ps5+controller&limit=5
   GET /api/guide?path=Guide/...&format=json|text
-Changes (download, settings, deleting an old file) are only accepted from this computer.
+  POST /api/photo-look, /api/photo-result   the Photo button: Buddy says what a part is (photo.py), from any computer
+Changes (download, settings, deleting an old file, Buddy's link) are only accepted from this computer.
 """
 import glob
 import json
@@ -24,7 +25,7 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import __version__, download, guide_parse, kid, updater as app_updater
+from . import __version__, download, guide_parse, kid, photo, updater as app_updater
 from .library import HAVE_LIBZIM, Library
 from .settings import Settings
 
@@ -33,6 +34,7 @@ CHECK_EVERY_S = 30 * 24 * 3600
 CREDIT = ("Repair guides from iFixit (ifixit.com), shared under CC BY-NC-SA 3.0. "
           "Offline copy made by Kiwix.")
 _LOCAL = {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
+PHOTO_ROUTES = ("/api/photo-look", "/api/photo-result")
 
 TOOLBAR = (
     '<div style="position:sticky;top:0;z-index:99999;background:#1f2937;color:#fff;font:15px system-ui,sans-serif;'
@@ -50,6 +52,7 @@ class App:
         self.restart = lambda: None             # set by serve(): stops the server so run.py starts the new version
         os.makedirs(data_dir, exist_ok=True)
         self.settings = Settings(data_dir)
+        self.buddy = photo.Buddy(self.settings)     # the Photo button: Buddy says what a part is (photo.py)
         self.listing_url = listing_url
         self.downloader = download.Downloader(data_dir)
         self.library = None
@@ -132,6 +135,7 @@ class App:
                 "lan_address": lan_address(), "tailscale_address": tailscale_address(),
                 "app_update": self.updater.status(),
                 "older_files": [{"name": f, "size_bytes": os.path.getsize(os.path.join(self.data_dir, f))} for f in older],
+                "photo": {"linked": self.buddy.linked()},
                 "credit": CREDIT}
 
     def delete_old(self, name):
@@ -246,19 +250,25 @@ def make_handler(app):
                 return self._send(200, html, "text/html; charset=utf-8")
             self._send(200, content, mime or "application/octet-stream", {"Cache-Control": "max-age=86400"})
 
-        # -- POST (this computer only) --
+        # -- POST (this computer only, except the Photo button) --
         def do_POST(self):
             local = self.client_address[0] in _LOCAL
+            route = urllib.parse.urlsplit(self.path).path
             # A page on another site can't send this header without the browser asking first, which we never allow.
-            if not local or self.headers.get("X-RepairBench") != "1":
+            if self.headers.get("X-RepairBench") != "1":
+                return self._send(403, {"error": "Changes can only be made on the workbench computer."})
+            if route in PHOTO_ROUTES:               # a phone at the bench takes the photo: it changes nothing here
+                return self._photo(route)
+            if not local:
                 return self._send(403, {"error": "Changes can only be made on the workbench computer."})
             length = int(self.headers.get("Content-Length") or 0)
             try:
                 body = json.loads(self.rfile.read(length) or b"{}") if length else {}
             except ValueError:
                 body = {}
-            route = urllib.parse.urlsplit(self.path).path
             try:
+                if route == "/api/buddy-link":           # Buddy on this computer saying where his photo look is
+                    return self._send(200, app.buddy.link(body.get("url"), body.get("key")))
                 if route == "/api/download":
                     started = app.start_download()
                     return self._send(200, {"started": started, "download": app.downloader.progress()})
@@ -287,6 +297,25 @@ def make_handler(app):
             except (RuntimeError, ValueError, OSError) as e:
                 return self._send(400, {"error": str(e)})
             self._send(404, {"error": "not found"})
+
+        def _photo(self, route):
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = -1
+            if not 0 <= length <= photo.MAX_PHOTO_BYTES + 4096:
+                return self._send(413, {"error": "That photo is too big. Try again; the page makes it smaller first."})
+            try:
+                body = json.loads(self.rfile.read(length) or b"{}")
+                if not isinstance(body, dict):
+                    raise ValueError("bad request")
+                if route == "/api/photo-look":
+                    return self._send(200, app.buddy.look(body.get("image")))
+                return self._send(200, {**app.buddy.result(body.get("id"), app.library), "credit": CREDIT})
+            except photo.PhotoError as e:
+                return self._send(502, {"error": str(e)})
+            except ValueError:
+                return self._send(400, {"error": "bad request"})
 
     return Handler
 
