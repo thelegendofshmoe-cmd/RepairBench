@@ -49,6 +49,29 @@ workbench computer itself.
 | `GET /api/guide?path=<path>` | one guide as JSON: tools, parts, and each step's text and photos |
 | `GET /api/guide?path=<path>&format=text` | the same guide as plain text, for an assistant to read |
 
+## Automatic updates
+
+RepairBench can keep its own code up to date from its GitHub repo. The repo is private, so it needs a read-only
+GitHub token, saved once on this computer:
+
+1. On GitHub, open **Settings > Developer settings > Personal access tokens > Fine-grained tokens** and press
+   **Generate new token**.
+2. Give it a name like "RepairBench updates" and pick the longest expiration offered.
+3. Under **Repository access**, pick **Only select repositories** and choose **RepairBench**.
+4. Under **Permissions > Repository permissions**, set **Contents** to **Read-only**. Leave everything else as it is.
+5. Press **Generate token** and copy it.
+6. Open RepairBench's **Setup** page, open **GitHub token for updates**, paste it and press **Save token**.
+
+The token is kept in `.updates/token.json` in the RepairBench folder and is only sent to api.github.com. Don't paste
+it anywhere else.
+
+After that RepairBench checks a minute after it starts and then every 6 hours. When there's a new version it
+downloads it, runs the tests on that copy first, and only installs it if they pass. It never changes `data/` (your
+guides file and settings), `.venv/` or the token, and it leaves the `.bat` start files alone. Setup then shows
+**Restart RepairBench now**. If the new version can't start, the previous one is put back by itself.
+
+When the token expires, Setup says so: make a new one the same way and paste it in.
+
 ## Tests
 
 Double-click `run_tests.bat` (after the first start), or run `python -m unittest discover -s tests`. The tests build

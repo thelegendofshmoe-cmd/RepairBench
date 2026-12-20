@@ -21,7 +21,7 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import __version__, download, guide_parse
+from . import __version__, download, guide_parse, updater as app_updater
 from .library import HAVE_LIBZIM, Library
 from .settings import Settings
 
@@ -40,8 +40,11 @@ TOOLBAR = (
 
 
 class App:
-    def __init__(self, data_dir, listing_url=download.LISTING_URL):
+    def __init__(self, data_dir, listing_url=download.LISTING_URL, updater=None):
         self.data_dir = data_dir
+        self.updater = updater or app_updater.Updater(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        self.exit_code = 0
+        self.restart = lambda: None             # set by serve(): stops the server so run.py starts the new version
         os.makedirs(data_dir, exist_ok=True)
         self.settings = Settings(data_dir)
         self.listing_url = listing_url
@@ -124,6 +127,7 @@ class App:
                 "download": self.downloader.progress(), "update": self.update_info(),
                 "share_on_network": self.settings["share_on_network"], "port": self.settings["port"],
                 "lan_address": lan_address(),
+                "app_update": self.updater.status(),
                 "older_files": [{"name": f, "size_bytes": os.path.getsize(os.path.join(self.data_dir, f))} for f in older],
                 "credit": CREDIT}
 
@@ -264,6 +268,19 @@ def make_handler(app):
                     if "share_on_network" in body:
                         app.settings.update(share_on_network=bool(body["share_on_network"]))
                     return self._send(200, {"ok": True, "restart_needed": True})
+                if route == "/api/app-update/token":
+                    app.updater.save_token(body.get("token", ""))
+                    if app.updater.configured():
+                        threading.Thread(target=app.updater.check_and_update, daemon=True).start()
+                    return self._send(200, {"ok": True, "app_update": app.updater.status()})
+                if route == "/api/app-update/check":
+                    if not app.updater.configured():
+                        raise ValueError("Paste a GitHub token first.")
+                    threading.Thread(target=app.updater.check_and_update, daemon=True).start()
+                    return self._send(200, {"ok": True})
+                if route == "/api/restart":
+                    app.restart()
+                    return self._send(200, {"ok": True})
                 if route == "/api/delete-old":
                     app.delete_old(str(body.get("name", "")))
                     return self._send(200, {"ok": True})
@@ -329,7 +346,14 @@ def serve(data_dir, open_browser=True, port=None):
         return 1
     if port != app.settings["port"]:
         app.settings.update(port=port)          # keep it, so Buddy's address stays the same next time
-    threading.Thread(target=app.check_for_update, daemon=True).start()   # at most once a month
+    app.updater.started_ok()                    # this version starts: an update that led here is kept
+
+    def restart():
+        app.exit_code = app_updater.RESTART_CODE
+        threading.Timer(0.5, httpd.shutdown).start()     # after the answer has gone back to the page
+    app.restart = restart
+    threading.Thread(target=app.check_for_update, daemon=True).start()   # guides file: at most once a month
+    threading.Thread(target=app.updater.loop, daemon=True).start()       # RepairBench's own code, if a token is saved
     url = f"http://localhost:{port}/" + ("" if app.library else "setup")
     if port != wanted:
         print(f"Port {wanted} isn't available on this computer, so RepairBench is using port {port} instead.")
@@ -349,4 +373,4 @@ def serve(data_dir, open_browser=True, port=None):
         pass
     finally:
         httpd.server_close()
-    return 0
+    return app.exit_code

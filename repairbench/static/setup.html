@@ -17,6 +17,17 @@
     <label style="font-size:20px"><input type="checkbox" id="share" style="width:22px;height:22px"> Share with other computers at home</label>
     <p id="addr" class="muted small"></p>
   </section>
+  <section class="card" style="margin-bottom:16px">
+    <h2 style="margin-top:0">Updates for RepairBench</h2>
+    <div id="upd" class="muted">Checking...</div>
+    <div id="updbtns" style="margin-top:12px"></div>
+    <details id="tokenbox" style="margin-top:12px">
+      <summary>GitHub token for updates</summary>
+      <p class="small">RepairBench's code is in a private GitHub repo, so it needs a read-only token to download new versions. Paste it here once. It stays on this computer and is only sent to GitHub.</p>
+      <input type="password" id="token" autocomplete="off" spellcheck="false" placeholder="github_pat_..." style="width:100%;max-width:520px;font-size:18px;padding:8px">
+      <p><button id="savetoken">Save token</button> <button class="quiet" id="droptoken">Remove token</button></p>
+    </details>
+  </section>
   <section class="card" id="oldbox" hidden><h2 style="margin-top:0">Older guides files</h2><div id="old"></div></section>
 </main>
 <footer class="credit" id="credit"></footer>
@@ -65,9 +76,37 @@ async function refresh() {
     if (!confirm("Delete " + b.dataset.name + "? RepairBench doesn't use it anymore.")) return;
     try { await post("/api/delete-old", {name: b.dataset.name}); } catch (e) { say(e.message, "bad"); } refresh();
   });
+  const au = s.app_update || {}, upd = document.getElementById("upd"), ub = document.getElementById("updbtns");
+  let line = !au.configured ? "Automatic updates are off until you save a GitHub token below."
+    : au.busy ? au.busy : (au.last_result || "Automatic updates are on. RepairBench checks every few hours.");
+  if (au.configured && au.last_check && !au.busy) line += " Last checked " + new Date(au.last_check * 1000).toLocaleString() + ".";
+  if (au.installed) line += " Version " + au.installed + ".";
+  upd.textContent = line;
+  ub.innerHTML = (au.restart_needed ? '<button id="restart">Restart RepairBench now</button> ' : '')
+    + (au.configured && !au.busy ? '<button class="quiet" id="checkapp">Check for updates now</button>' : '');
+  document.getElementById("tokenbox").open = !au.configured && !document.getElementById("token").value;
+  bind("checkapp", async () => { try { await post("/api/app-update/check"); } catch (e) { say(e.message, "bad"); } setTimeout(refresh, 800); });
+  bind("restart", async () => {
+    try { await post("/api/restart"); } catch (e) { say(e.message, "bad"); return; }
+    say("Restarting. This page reloads by itself in a few seconds.");
+    const back = async () => { try { await api("/api/status"); location.reload(); } catch (e) { setTimeout(back, 1500); } };
+    setTimeout(back, 3000);
+  });
   clearTimeout(timer);
-  if (d.status === "downloading" || d.status === "checking") timer = setTimeout(refresh, 1500);
+  if (d.status === "downloading" || d.status === "checking" || au.busy) timer = setTimeout(refresh, 1500);
 }
+document.getElementById("savetoken").onclick = async () => {
+  const t = document.getElementById("token");
+  if (!t.value.trim()) { say("Paste the token first.", "bad"); return; }
+  try { await post("/api/app-update/token", {token: t.value.trim()}); t.value = ""; say("Token saved. Checking for updates now."); }
+  catch (e) { say(e.message, "bad"); }
+  setTimeout(refresh, 800);
+};
+document.getElementById("droptoken").onclick = async () => {
+  if (!confirm("Remove the token? Automatic updates stop until you save a new one.")) return;
+  try { await post("/api/app-update/token", {token: ""}); say("Token removed."); } catch (e) { say(e.message, "bad"); }
+  refresh();
+};
 refresh();
 </script>
 </body></html>

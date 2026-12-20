@@ -209,7 +209,9 @@ class ServerTests(unittest.TestCase):
         from repairbench import server
         cls.tmp = tempfile.mkdtemp()
         make_test_zim.build(os.path.join(cls.tmp, "ifixit_en_all_2026-12.zim"))
-        cls.app = server.App(cls.tmp, listing_url="http://127.0.0.1:9/none/")
+        from repairbench.updater import Updater
+        cls.code_dir = tempfile.mkdtemp()             # the updater's own files go here, not in the real folder
+        cls.app = server.App(cls.tmp, listing_url="http://127.0.0.1:9/none/", updater=Updater(cls.code_dir))
         cls.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler(cls.app))
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
         cls.base = f"http://127.0.0.1:{cls.httpd.server_address[1]}"
@@ -219,6 +221,7 @@ class ServerTests(unittest.TestCase):
         cls.httpd.shutdown()
         cls.httpd.server_close()
         shutil.rmtree(cls.tmp, ignore_errors=True)
+        shutil.rmtree(cls.code_dir, ignore_errors=True)
 
     def get(self, path):
         with urllib.request.urlopen(self.base + path) as r:
@@ -284,6 +287,29 @@ class ServerTests(unittest.TestCase):
         code, body = self.post("/api/delete-old", {"name": "ifixit_en_all_2025-12.zim"})
         self.assertEqual(code, 200)
         self.assertFalse(os.path.exists(old))
+
+    def test_app_update_routes(self):
+        st = json.loads(self.get("/api/status")[2])
+        self.assertFalse(st["app_update"]["configured"])
+        code, body = self.post("/api/app-update/check")
+        self.assertEqual(code, 400)                     # no token yet
+        code, body = self.post("/api/app-update/token", {"token": "github_pat_" + "y" * 30}, header=False)
+        self.assertEqual(code, 403)
+        self.app.updater._open = lambda req, timeout=None: (_ for _ in ()).throw(OSError("offline"))
+        code, body = self.post("/api/app-update/token", {"token": "github_pat_" + "y" * 30})
+        self.assertEqual(code, 200)
+        self.assertTrue(body["app_update"]["configured"])
+        raw = self.get("/api/status")[2]
+        self.assertNotIn(b"github_pat_", raw)            # the token is never shown, not even to this computer
+        code, body = self.post("/api/app-update/token", {"token": "nope"})
+        self.assertEqual(code, 400)
+        code, body = self.post("/api/app-update/token", {"token": ""})
+        self.assertFalse(body["app_update"]["configured"])
+        restarted = []
+        self.app.restart = lambda: restarted.append(1)
+        self.assertEqual(self.post("/api/restart")[0], 200)
+        self.assertEqual(restarted, [1])
+        self.assertEqual(self.post("/api/restart", header=False)[0], 403)
 
     def test_update_check_failure_is_reported(self):
         code, body = self.post("/api/check-update")
