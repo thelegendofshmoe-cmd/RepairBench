@@ -1,7 +1,8 @@
 """updater.py - RepairBench keeps its own code up to date from GitHub.
 
-The repo is private, so this needs a GitHub token that can read it. You paste it once on the Setup page; it is kept
-in .updates/token.json next to the code (never in data/, never sent anywhere but api.github.com).
+If the repo is public it needs nothing. If it's private, it needs a GitHub token that can read it: you paste it once on
+the Setup page and it is kept in .updates/token.json next to the code (never in data/, never sent anywhere but
+api.github.com).
 
 Every few hours (and once a minute after start) it asks GitHub for the newest commit on main. If that differs from
 what's installed:
@@ -98,26 +99,34 @@ class Updater:
                 os.remove(self._path("token.json"))
             except OSError:
                 pass
-            self._set(last_result="Token removed. Automatic updates are off.")
+            self._set(last_result="Token removed. RepairBench now checks without one, which works if its repo is public.")
             return
         self._save("token.json", {"token": token})
         self._set(last_result="Token saved. Checking for updates...")
 
     def configured(self):
+        """Whether a token is saved. Updates also run without one, as long as the repo is public."""
         return bool(self.token())
 
     # -- GitHub --
     def _get(self, path, accept="application/vnd.github+json", limit=1_000_000):
-        req = urllib.request.Request(API + path, headers={
-            "Authorization": f"Bearer {self.token()}", "Accept": accept,
-            "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "RepairBench-updater"})
+        token = self.token()
+        headers = {"Accept": accept, "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "RepairBench-updater"}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        req = urllib.request.Request(API + path, headers=headers)
         try:
             with self._open(req, timeout=60) as r:
                 data = r.read(limit + 1)
         except urllib.error.HTTPError as e:
+            if not token and e.code in (403, 429):
+                raise UpdateError("GitHub is limiting update checks right now. It will try again later.") from None
             if e.code in (401, 403):
                 raise UpdateError("GitHub didn't accept the token. It may have expired: make a new one and paste it "
-                                  "on Setup.") from None
+                                  "on Setup, or remove it if the RepairBench repo is public.") from None
+            if e.code == 404 and not token:
+                raise UpdateError("GitHub couldn't find RepairBench. If its repo is private, save a GitHub token on "
+                                  "Setup.") from None
             if e.code == 404:
                 raise UpdateError("GitHub couldn't find RepairBench with this token. Check that the token can read "
                                   "the RepairBench repo.") from None
@@ -145,8 +154,6 @@ class Updater:
     # -- the update --
     def check_and_update(self):
         """-> a sentence for the Setup page. Never raises."""
-        if not self.configured():
-            return "No GitHub token yet, so automatic updates are off."
         if not self.lock.acquire(blocking=False):
             return "An update check is already running."
         try:
@@ -304,8 +311,7 @@ class Updater:
         if stop.wait(FIRST_CHECK_S):
             return
         while True:
-            if self.configured():
-                self.check_and_update()
+            self.check_and_update()
             if stop.wait(CHECK_EVERY_S):
                 return
 

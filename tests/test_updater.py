@@ -102,11 +102,21 @@ class UpdaterTests(unittest.TestCase):
         self.gh.sha = sha
         self.gh.zips[sha] = make_zip(files, sha)
 
-    def test_no_token_means_off(self):
+    def test_works_without_a_token_when_public(self):
         self.up.save_token("")
         self.assertFalse(self.up.configured())
-        self.assertIn("off", self.up.check_and_update())
-        self.assertEqual(self.gh.seen, [])
+        self._publish(SHA2, base_files("new"))
+        self.assertIn("Restart", self.up.check_and_update())
+        self.assertEqual(self._read("run.py"), "# run new\n")
+        for req in self.gh.seen:
+            self.assertIsNone(req.get_header("Authorization"))
+
+    def test_private_without_token_says_so(self):
+        self.up.save_token("")
+        self.gh.code = 404
+        self.assertIn("save a GitHub token", self.up.check_and_update())
+        self.gh.code = 403
+        self.assertIn("limiting", self.up.check_and_update())
 
     def test_bad_token_text_refused(self):
         with self.assertRaises(ValueError):

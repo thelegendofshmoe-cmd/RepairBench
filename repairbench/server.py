@@ -270,12 +270,9 @@ def make_handler(app):
                     return self._send(200, {"ok": True, "restart_needed": True})
                 if route == "/api/app-update/token":
                     app.updater.save_token(body.get("token", ""))
-                    if app.updater.configured():
-                        threading.Thread(target=app.updater.check_and_update, daemon=True).start()
+                    threading.Thread(target=app.updater.check_and_update, daemon=True).start()
                     return self._send(200, {"ok": True, "app_update": app.updater.status()})
                 if route == "/api/app-update/check":
-                    if not app.updater.configured():
-                        raise ValueError("Paste a GitHub token first.")
                     threading.Thread(target=app.updater.check_and_update, daemon=True).start()
                     return self._send(200, {"ok": True})
                 if route == "/api/restart":
@@ -353,7 +350,7 @@ def serve(data_dir, open_browser=True, port=None):
         threading.Timer(0.5, httpd.shutdown).start()     # after the answer has gone back to the page
     app.restart = restart
     threading.Thread(target=app.check_for_update, daemon=True).start()   # guides file: at most once a month
-    threading.Thread(target=app.updater.loop, daemon=True).start()       # RepairBench's own code, if a token is saved
+    threading.Thread(target=app.updater.loop, daemon=True).start()       # RepairBench's own code, from GitHub
     url = f"http://localhost:{port}/" + ("" if app.library else "setup")
     if port != wanted:
         print(f"Port {wanted} isn't available on this computer, so RepairBench is using port {port} instead.")

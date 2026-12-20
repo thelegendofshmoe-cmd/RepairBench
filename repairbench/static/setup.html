@@ -22,8 +22,8 @@
     <div id="upd" class="muted">Checking...</div>
     <div id="updbtns" style="margin-top:12px"></div>
     <details id="tokenbox" style="margin-top:12px">
-      <summary>GitHub token for updates</summary>
-      <p class="small">RepairBench's code is in a private GitHub repo, so it needs a read-only token to download new versions. Paste it here once. It stays on this computer and is only sent to GitHub.</p>
+      <summary>GitHub token (only if the repo is private)</summary>
+      <p class="small">If RepairBench's GitHub repo is public, updates need nothing here. If it's private, paste a read-only token once. It stays on this computer and is only sent to GitHub.</p>
       <input type="password" id="token" autocomplete="off" spellcheck="false" placeholder="github_pat_..." style="width:100%;max-width:520px;font-size:18px;padding:8px">
       <p><button id="savetoken">Save token</button> <button class="quiet" id="droptoken">Remove token</button></p>
     </details>
@@ -77,14 +77,13 @@ async function refresh() {
     try { await post("/api/delete-old", {name: b.dataset.name}); } catch (e) { say(e.message, "bad"); } refresh();
   });
   const au = s.app_update || {}, upd = document.getElementById("upd"), ub = document.getElementById("updbtns");
-  let line = !au.configured ? "Automatic updates are off until you save a GitHub token below."
-    : au.busy ? au.busy : (au.last_result || "Automatic updates are on. RepairBench checks every few hours.");
-  if (au.configured && au.last_check && !au.busy) line += " Last checked " + new Date(au.last_check * 1000).toLocaleString() + ".";
+  let line = au.busy ? au.busy : (au.last_result || "Automatic updates are on. RepairBench checks every few hours.");
+  if (au.last_check && !au.busy) line += " Last checked " + new Date(au.last_check * 1000).toLocaleString() + ".";
   if (au.installed) line += " Version " + au.installed + ".";
   upd.textContent = line;
   ub.innerHTML = (au.restart_needed ? '<button id="restart">Restart RepairBench now</button> ' : '')
-    + (au.configured && !au.busy ? '<button class="quiet" id="checkapp">Check for updates now</button>' : '');
-  document.getElementById("tokenbox").open = !au.configured && !document.getElementById("token").value;
+    + (!au.busy ? '<button class="quiet" id="checkapp">Check for updates now</button>' : '');
+  document.getElementById("droptoken").hidden = !au.configured;
   bind("checkapp", async () => { try { await post("/api/app-update/check"); } catch (e) { say(e.message, "bad"); } setTimeout(refresh, 800); });
   bind("restart", async () => {
     try { await post("/api/restart"); } catch (e) { say(e.message, "bad"); return; }
@@ -103,7 +102,7 @@ document.getElementById("savetoken").onclick = async () => {
   setTimeout(refresh, 800);
 };
 document.getElementById("droptoken").onclick = async () => {
-  if (!confirm("Remove the token? Automatic updates stop until you save a new one.")) return;
+  if (!confirm("Remove the token? Updates then only work if RepairBench's repo is public.")) return;
   try { await post("/api/app-update/token", {token: ""}); say("Token removed."); } catch (e) { say(e.message, "bad"); }
   refresh();
 };

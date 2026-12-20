@@ -291,8 +291,9 @@ class ServerTests(unittest.TestCase):
     def test_app_update_routes(self):
         st = json.loads(self.get("/api/status")[2])
         self.assertFalse(st["app_update"]["configured"])
+        self.app.updater._open = lambda req, timeout=None: (_ for _ in ()).throw(OSError("offline"))
         code, body = self.post("/api/app-update/check")
-        self.assertEqual(code, 400)                     # no token yet
+        self.assertEqual(code, 200)                     # a public repo needs no token
         code, body = self.post("/api/app-update/token", {"token": "github_pat_" + "y" * 30}, header=False)
         self.assertEqual(code, 403)
         self.app.updater._open = lambda req, timeout=None: (_ for _ in ()).throw(OSError("offline"))
