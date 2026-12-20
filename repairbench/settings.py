@@ -12,6 +12,8 @@ DEFAULTS = {
     "newest_seen": "",              # version like 2026-12 from the last check
     "newest_url": "",
     "newest_file": "",
+    "buddy_url": "",                # Buddy's photo look on this computer, e.g. http://127.0.0.1:8765 (he sets it himself)
+    "buddy_key": "",                # the key Buddy gave with it (see photo.py)
 }
 _lock = threading.Lock()
 

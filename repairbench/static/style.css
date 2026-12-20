@@ -83,3 +83,9 @@ header.top { flex-wrap:wrap; }
   .stepbar button { font-size:20px; padding:12px 20px; }
   .card { padding:12px; }
 }
+/* the Photo button's answer */
+.photo { display:flex; gap:16px; align-items:flex-start; margin-bottom:16px; }
+.photo h3 { margin:0 0 6px; }
+.photoshot { width:140px; max-height:140px; object-fit:contain; border-radius:8px; background:var(--bg); flex:none; }
+a.chip { text-decoration:none; }
+@media (max-width: 640px) { .photo { flex-direction:column; } .photoshot { width:100%; max-height:240px; } }
