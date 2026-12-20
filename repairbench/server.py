@@ -23,7 +23,7 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import __version__, download, guide_parse, updater as app_updater
+from . import __version__, download, guide_parse, kid, updater as app_updater
 from .library import HAVE_LIBZIM, Library
 from .settings import Settings
 
@@ -217,7 +217,7 @@ def make_handler(app):
                 if (q.get("format") or ["json"])[0] == "text":
                     return self._send(200, {"path": g["path"], "title": g["title"], "ifixit_url": g["ifixit_url"],
                                             "text": guide_parse.guide_as_text(g), "credit": CREDIT})
-                return self._send(200, {**g, "credit": CREDIT})
+                return self._send(200, {**g, "kid": kid.annotate(g), "credit": CREDIT})
             if route.startswith("/zim/"):
                 return self._zim(urllib.parse.unquote(route[len("/zim/"):]))
             self._send(404, {"error": "not found"})

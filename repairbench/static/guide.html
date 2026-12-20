@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="/static/manifest.webmanifest"><link rel="icon" href="/static/icon-192.png"><meta name="theme-color" content="#1d4ed8">
-<title>Guide - RepairBench</title><link rel="stylesheet" href="/static/style.css"></head>
+<title>Guide - RepairBench</title><link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/kid.css"></head>
 <body>
 <header class="top"><a class="brand" href="/">RepairBench</a>
-  <nav><a href="javascript:history.back()">Back to results</a><a id="orig" href="#">Original page</a><a id="ifixit" href="#" target="_blank" rel="noopener">On iFixit</a></nav></header>
+  <nav><a href="javascript:history.back()">Back to results</a><a href="#" id="kidtoggle">Kid mode</a><a id="orig" href="#">Original page</a><a id="ifixit" href="#" target="_blank" rel="noopener">On iFixit</a></nav></header>
 <main id="main"><p class="muted">Loading...</p></main>
 <div class="stepbar" id="bar" hidden>
   <button class="quiet" id="mode">One step at a time</button>
@@ -14,6 +14,7 @@
 <div class="zoom" id="zoom"><img id="zimg" alt=""></div>
 <footer class="credit" id="credit"></footer>
 <script src="/static/common.js"></script>
+<script src="/static/kid.js"></script>
 <script>
 const path = new URLSearchParams(location.search).get("path") || "";
 const main = document.getElementById("main");
@@ -67,18 +68,21 @@ document.addEventListener("touchstart", e => {
   if (e.touches.length === 1) { touchX = e.touches[0].clientX; touchY = e.touches[0].clientY; } else touchX = null;
 }, {passive: true});
 document.addEventListener("touchend", e => {
-  if (touchX === null || !oneStep || document.getElementById("zoom").classList.contains("on")) return;
+  if (touchX === null || Kid.active() || !oneStep || document.getElementById("zoom").classList.contains("on")) return;
   const dx = e.changedTouches[0].clientX - touchX, dy = e.changedTouches[0].clientY - touchY;
   touchX = null;
   if (Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy)) show(current + (dx < 0 ? 1 : -1));
 }, {passive: true});
 document.getElementById("zoom").onclick = () => document.getElementById("zoom").classList.remove("on");
 document.addEventListener("keydown", e => {
-  if (e.target.tagName === "INPUT") return;
+  if (e.target.tagName === "INPUT" || Kid.active()) return;
   if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") { e.preventDefault(); show(current + 1); }
   if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); show(current - 1); }
   if (e.key === "Escape") document.getElementById("zoom").classList.remove("on");
 });
+const kidToggle = document.getElementById("kidtoggle");
+kidToggle.textContent = Kid.isOn() ? "Grown-up view" : "Kid mode";
+kidToggle.onclick = e => { e.preventDefault(); Kid.setOn(!Kid.isOn()); location.replace(location.pathname + location.search); };
 (async () => {
   try {
     g = await api("/api/guide?path=" + encodeURIComponent(path));
@@ -87,7 +91,7 @@ document.addEventListener("keydown", e => {
     document.getElementById("ifixit").href = g.ifixit_url;
     document.getElementById("credit").innerHTML = esc(g.credit) + ' This guide on iFixit: <a href="' + esc(g.ifixit_url) + '" target="_blank" rel="noopener">' + esc(g.ifixit_url) + '</a>';
     if (!g.steps.length) { main.innerHTML = '<div class="notice">This page has no steps RepairBench can read. <a href="' + zimUrl(g.path) + '">Open the original page</a>.</div>'; return; }
-    render();
+    if (Kid.isOn() && g.kid) Kid.start(g, main, document.getElementById("bar")); else render();
   } catch (e) { main.innerHTML = '<div class="notice bad">' + esc(e.message) + ' <a href="/">Back to search</a></div>'; }
 })();
 </script>

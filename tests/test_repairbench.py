@@ -248,6 +248,9 @@ class ServerTests(unittest.TestCase):
         self.assertIn("CC BY-NC-SA", res["credit"])
         g = json.loads(self.get("/api/guide?path=" + urllib.request.quote(PS5))[2])
         self.assertEqual(len(g["steps"]), 3)
+        self.assertEqual(len(g["kid"]["steps"]), 3)              # kid mode's hints come with every guide
+        for page in ("/static/kid.js", "/static/kid.css"):
+            self.assertEqual(self.get(page)[0], 200, page)
         t = json.loads(self.get("/api/guide?format=text&path=" + urllib.request.quote(PS5))[2])
         self.assertIn("Step 1:", t["text"])
 

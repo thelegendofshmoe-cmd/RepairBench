@@ -49,6 +49,22 @@ workbench computer itself.
 | `GET /api/guide?path=<path>` | one guide as JSON: tools, parts, and each step's text and photos |
 | `GET /api/guide?path=<path>&format=text` | the same guide as plain text, for an assistant to read |
 
+## Kid mode
+
+Tap **Kid mode** at the top of the search page or a guide (tap it again, or **Grown-up view**, to go back). It works the
+same on the workbench computer and on a phone. Kid mode shows:
+
+- a "get ready" screen with a tools checklist to tick off, the new parts, and a reminder to keep a screw cup;
+- one step per screen with big text, a progress bar, and the last photo fading into the new one;
+- small moving icons for what the step asks for: unscrew, pry, unplug, peel, warm up, solder, lift out, clean, put back;
+- a screw cup counter that adds up the screws each step takes out;
+- a badge at the end, saved on that device, plus "Halfway there!" along the way.
+
+**Get a grown-up** cards show on steps that mention lithium batteries being pried or removed, wall power (power
+supplies, mains), parts that hold a charge (microwaves, CRTs, capacitors), heat (soldering, heat guns, iOpeners) and
+sharp things (blades, picks, glass). iFixit's own cautions are shown too. Nothing is hidden or locked. The cards come
+from the words in each guide, so they can miss something: they're a reminder, not a safety check.
+
 ## On your phone
 
 **At home (reads from the workbench computer):** on Setup, turn on **Share with other computers at home** and
