@@ -201,6 +201,53 @@ class PortTests(unittest.TestCase):
         self.assertEqual(len(c), len(set(c)))
 
 
+class TailscaleTests(unittest.TestCase):
+    def test_tailnet_range(self):
+        from repairbench import server
+        self.assertTrue(server._is_tailnet("100.101.102.103"))
+        self.assertTrue(server._is_tailnet("100.64.0.1"))
+        self.assertFalse(server._is_tailnet("100.128.0.1"))    # just past Tailscale's range
+        self.assertFalse(server._is_tailnet("192.168.1.50"))
+        self.assertFalse(server._is_tailnet("nonsense"))
+
+    def test_finds_the_tailscale_card_from_the_host_list(self):
+        from unittest import mock
+        from repairbench import server
+        fake = [(socket.AF_INET, 0, 0, "", ("192.168.1.50", 0)), (socket.AF_INET, 0, 0, "", ("100.88.1.2", 0))]
+        with mock.patch.object(server.socket, "getaddrinfo", return_value=fake), \
+             mock.patch.object(server.socket.socket, "connect", side_effect=OSError("no route")):
+            self.assertEqual(server.tailscale_address(), "100.88.1.2")
+
+    def test_empty_without_tailscale(self):
+        from unittest import mock
+        from repairbench import server
+        with mock.patch.object(server.socket, "getaddrinfo", return_value=[]), \
+             mock.patch.object(server.socket.socket, "connect", side_effect=OSError("no route")):
+            self.assertEqual(server.tailscale_address(), "")
+
+    def test_shared_server_answers_on_a_non_local_address(self):
+        """With sharing on, pages load for a device that isn't this computer (Tailscale, home Wi-Fi alike)."""
+        from repairbench import server
+        ip = server.lan_address()
+        if not ip:
+            self.skipTest("no network card besides loopback")
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        from repairbench import updater as up
+        app = server.App(tmp, updater=up.Updater(tmp))
+        httpd, port = server.bind_server("0.0.0.0", 0, server.make_handler(app))
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(f"http://{ip}:{port}/api/status", timeout=5) as r:
+            st = json.loads(r.read())
+        self.assertFalse(st["this_computer"])
+        self.assertIn("tailscale_address", st)
+        with opener.open(f"http://{ip}:{port}/static/manifest.webmanifest", timeout=5) as r:
+            self.assertEqual(r.status, 200)
+
+
 @unittest.skipUnless(HAVE_LIBZIM, "libzim not installed")
 class ServerTests(unittest.TestCase):
     @classmethod
@@ -243,6 +290,7 @@ class ServerTests(unittest.TestCase):
         self.assertTrue(st["ready"])
         self.assertEqual(st["file"]["file"], "ifixit_en_all_2026-12.zim")
         self.assertIn("lan_address", st)          # shown on Setup for Buddy's setting; may be empty
+        self.assertIn("tailscale_address", st)
         res = json.loads(self.get("/api/search?q=DualSense+joystick&limit=5")[2])
         self.assertEqual(res["results"][0]["path"], PS5)
         self.assertIn("CC BY-NC-SA", res["credit"])

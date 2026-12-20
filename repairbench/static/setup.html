@@ -14,13 +14,13 @@
   </section>
   <section class="card" style="margin-bottom:16px">
     <h2 style="margin-top:0">Let other computers search</h2>
-    <p>Turn this on so Buddy, on another computer at home, can look up guides here. Restart RepairBench after changing it. Windows may ask once whether to allow it on your network: pick Private networks.</p>
+    <p>Turn this on so Buddy, your laptop or your phone can look up guides here, at home or over Tailscale. Restart RepairBench after changing it. Windows may ask once whether to allow it on your network: pick Private networks. Tailscale's network counts as private, so that covers it too.</p>
     <label style="font-size:20px"><input type="checkbox" id="share" style="width:22px;height:22px"> Share with other computers at home</label>
     <p id="addr" class="muted small"></p>
   </section>
   <section class="card" style="margin-bottom:16px">
     <h2 style="margin-top:0">Use it on your phone</h2>
-    <p>At home: turn on <b>Share with other computers at home</b> above and restart RepairBench. Then, on the phone, connected to the home Wi-Fi, open the address below in Chrome, tap the <b>&#8942;</b> menu, then <b>Add to Home screen</b>. The workbench computer has to be on and running RepairBench.</p>
+    <p>Turn on <b>Share with other computers at home</b> above and restart RepairBench. Then, on the phone, open the address below in Chrome, tap the <b>&#8942;</b> menu, then <b>Add to Home screen</b>. Use the home address on the home Wi-Fi, or the Tailscale address anywhere Tailscale is on. This computer has to be on and running RepairBench.</p>
     <p id="phoneaddr" style="font-size:22px;font-weight:600"></p>
     <p class="small muted">Away from home: Kiwix's Android app can open this same guides file on the phone. See "On your phone" in RepairBench's README.</p>
   </section>
@@ -76,9 +76,11 @@ async function refresh() {
   document.getElementById("addr").textContent = !s.share_on_network ? "RepairBench is using port " + s.port + " on this computer." : s.lan_address
     ? "Address for Buddy's setting: http://" + s.lan_address + ":" + s.port
     : "Buddy's setting for RepairBench should be this computer's address with port " + s.port + ", like http://192.168.1.50:" + s.port;
-  document.getElementById("phoneaddr").textContent = s.share_on_network
-    ? (s.lan_address ? "http://" + s.lan_address + ":" + s.port : "This computer's address with port " + s.port)
+  const ts = s.tailscale_address ? "Tailscale: http://" + s.tailscale_address + ":" + s.port : "";
+  document.getElementById("phoneaddr").innerText = s.share_on_network
+    ? [s.lan_address ? "Home: http://" + s.lan_address + ":" + s.port : "Home: this computer's address with port " + s.port, ts].filter(Boolean).join("\n")
     : "Turn on sharing first.";
+  if (s.share_on_network && ts) document.getElementById("addr").textContent += " " + ts + " (from anywhere Tailscale is on).";
   if (!s.this_computer) say("You're looking at the workbench computer's Setup from another device. Changes here can only be made on the workbench computer.");
   const old = s.older_files || [];
   document.getElementById("oldbox").hidden = !old.length;

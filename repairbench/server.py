@@ -17,6 +17,7 @@ import mimetypes
 
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 import os
+import ipaddress
 import socket
 import threading
 import time
@@ -128,7 +129,7 @@ class App:
                 "file": lib.info() if lib else None, "load_error": self.load_error,
                 "download": self.downloader.progress(), "update": self.update_info(),
                 "share_on_network": self.settings["share_on_network"], "port": self.settings["port"],
-                "lan_address": lan_address(),
+                "lan_address": lan_address(), "tailscale_address": tailscale_address(),
                 "app_update": self.updater.status(),
                 "older_files": [{"name": f, "size_bytes": os.path.getsize(os.path.join(self.data_dir, f))} for f in older],
                 "credit": CREDIT}
@@ -301,6 +302,36 @@ def lan_address():
     return "" if ip.startswith("127.") else ip
 
 
+def _is_tailnet(ip):
+    try:
+        return ipaddress.ip_address(ip) in _TAILNET
+    except ValueError:
+        return False
+
+
+_TAILNET = ipaddress.ip_network("100.64.0.0/10")    # the range Tailscale gives each device
+
+
+def tailscale_address():
+    """This computer's Tailscale address (100.x), or '' if Tailscale isn't running here. Sends nothing.
+    RepairBench listens on every network card when sharing is on, so this address works as well as the home one."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("100.100.100.100", 1))      # Tailscale's own address; picks its network card if it's up
+            ip = s.getsockname()[0]
+        if _is_tailnet(ip):
+            return ip
+    except OSError:
+        pass
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            if _is_tailnet(info[4][0]):
+                return info[4][0]
+    except OSError:
+        pass
+    return ""
+
+
 class _Server(ThreadingHTTPServer):
     daemon_threads = True
     # On Windows this flag lets a second program bind the same port without an error, so a clash would go unnoticed.
@@ -362,6 +393,9 @@ def serve(data_dir, open_browser=True, port=None):
         ip = lan_address()
         print(f"Address for Buddy: http://{ip}:{port}" if ip else
               f"Other computers at home can reach it on port {port} at this computer's address.")
+        ts = tailscale_address()
+        if ts:
+            print(f"Over Tailscale (laptop or phone anywhere): http://{ts}:{port}")
     print("Leave this window open while you use it. Close it to stop RepairBench.")
     if open_browser:
         import webbrowser

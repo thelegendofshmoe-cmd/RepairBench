@@ -40,7 +40,17 @@ RepairBench switches to it, and Setup offers to delete the older one.
 On Setup, turn on **Share with other computers at home**, then restart RepairBench. Windows may ask whether to allow
 it on your network: pick **Private networks**. Other computers can then use the read-only API at
 `http://<workbench computer's address>:8765` (or the port Setup shows). Changes such as downloads and settings are only accepted on the
-workbench computer itself.
+workbench computer itself. If RepairBench runs on the same computer as Buddy, Buddy's setting can simply be
+`http://localhost:8765`.
+
+### Over Tailscale
+
+RepairBench listens on every network the computer is on once sharing is turned on, so a laptop or phone on the same
+tailnet can open it from anywhere at the computer's Tailscale address (`100.x.x.x`) or its MagicDNS name (like
+`http://buddy-tower:8765`). Setup and the startup window show the Tailscale address when Tailscale is running.
+Tailscale marks its own network as private in Windows, so the **Private networks** answer above covers it. If the page
+doesn't open over Tailscale, check that Tailscale is connected on both devices and that Windows Defender Firewall allows
+Python on private networks.
 
 | Call | What it gives |
 | --- | --- |
@@ -67,9 +77,9 @@ from the words in each guide, so they can miss something: they're a reminder, no
 
 ## On your phone
 
-**At home (reads from the workbench computer):** on Setup, turn on **Share with other computers at home** and
-restart RepairBench. On the phone, connected to the home Wi-Fi, open the address Setup shows under **Use it on your
-phone** (like `http://192.168.1.50:8765`) in Chrome. Tap the **⋮** menu, then **Add to Home screen**. RepairBench then
+**Reading from the computer that runs RepairBench:** on Setup, turn on **Share with other computers at home** and
+restart RepairBench. On the phone, open the address Setup shows under **Use it on your phone** in Chrome: the home one
+(like `http://192.168.1.50:8765`) on the home Wi-Fi, or the Tailscale one from anywhere Tailscale is on. Tap the **⋮** menu, then **Add to Home screen**. RepairBench then
 has its own icon on the phone. The pages fit a phone screen, guides open one step at a time, and you swipe left or
 right to move between steps. The workbench computer has to be on and running RepairBench, and settings can only be
 changed on the workbench computer itself.
