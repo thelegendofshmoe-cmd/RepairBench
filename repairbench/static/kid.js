@@ -109,7 +109,7 @@ const Kid = (() => {
       mainEl.querySelectorAll(".thumbs img").forEach(x => x.classList.toggle("on", x === t));
     });
     const now = mainEl.querySelector(".k-now");
-    if (now) now.onclick = () => { document.getElementById("zimg").src = now.src; document.getElementById("zoom").classList.add("on"); };
+    if (now) now.onclick = () => Zoom.open(now.src);
     if (!halfwayShown && n() >= 4 && i + 1 === Math.ceil(n() / 2)) { halfwayShown = true; toast("Halfway there! Keep going."); }
   }
 
@@ -155,14 +155,14 @@ const Kid = (() => {
     document.getElementById("k-prev").onclick = () => go(i - 1);
     document.getElementById("k-next").onclick = () => go(i + 1);
     document.addEventListener("keydown", e => {
-      if (e.target.tagName === "INPUT") return;
+      if (e.target.tagName === "INPUT" || Zoom.isOpen()) return;
       if (e.key === "ArrowRight" || e.key === "PageDown") { e.preventDefault(); go(i + 1); }
       if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); go(i - 1); }
     });
     let x0 = null, y0 = null;
     document.addEventListener("touchstart", e => { if (e.touches.length === 1) { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; } else x0 = null; }, {passive: true});
     document.addEventListener("touchend", e => {
-      if (x0 === null || document.getElementById("zoom").classList.contains("on")) return;
+      if (x0 === null || Zoom.isOpen()) return;
       const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
       x0 = null;
       if (Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy)) go(i + (dx < 0 ? 1 : -1));
