@@ -11,9 +11,11 @@
   <span id="where" class="muted"></span>
   <span><button class="quiet" id="prev">&#8592; Back</button> <button id="next">Next &#8594;</button></span>
 </div>
-<div class="zoom" id="zoom"><img id="zimg" alt=""></div>
+<div class="zoom" id="zoom" role="dialog" aria-label="Zoomed photo"><img id="zimg" alt=""><button class="zclose" aria-label="Close">&#215;</button>
+  <div class="zhint">Tap to zoom in, pinch or scroll to zoom, drag to look around</div></div>
 <footer class="credit" id="credit"></footer>
 <script src="/static/common.js"></script>
+<script src="/static/zoom.js"></script>
 <script src="/static/kid.js"></script>
 <script>
 const path = new URLSearchParams(location.search).get("path") || "";
@@ -43,9 +45,7 @@ function render() {
     const box = t.closest(".photos"); box.querySelector("img.main").src = t.src;
     box.querySelectorAll(".thumbs img").forEach(x => x.classList.toggle("on", x === t));
   }));
-  main.querySelectorAll("img.main").forEach(m => m.addEventListener("click", () => {
-    document.getElementById("zimg").src = m.src; document.getElementById("zoom").classList.add("on");
-  }));
+  main.querySelectorAll("img.main").forEach(m => m.addEventListener("click", () => Zoom.open(m.src)));
   const h = parseInt((location.hash || "").replace("#s", ""), 10);
   show(h > 0 ? h - 1 : 0, false);
 }
@@ -68,17 +68,15 @@ document.addEventListener("touchstart", e => {
   if (e.touches.length === 1) { touchX = e.touches[0].clientX; touchY = e.touches[0].clientY; } else touchX = null;
 }, {passive: true});
 document.addEventListener("touchend", e => {
-  if (touchX === null || Kid.active() || !oneStep || document.getElementById("zoom").classList.contains("on")) return;
+  if (touchX === null || Kid.active() || !oneStep || Zoom.isOpen()) return;
   const dx = e.changedTouches[0].clientX - touchX, dy = e.changedTouches[0].clientY - touchY;
   touchX = null;
   if (Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy)) show(current + (dx < 0 ? 1 : -1));
 }, {passive: true});
-document.getElementById("zoom").onclick = () => document.getElementById("zoom").classList.remove("on");
 document.addEventListener("keydown", e => {
-  if (e.target.tagName === "INPUT" || Kid.active()) return;
+  if (e.target.tagName === "INPUT" || Kid.active() || Zoom.isOpen()) return;
   if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") { e.preventDefault(); show(current + 1); }
   if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); show(current - 1); }
-  if (e.key === "Escape") document.getElementById("zoom").classList.remove("on");
 });
 const kidToggle = document.getElementById("kidtoggle");
 kidToggle.textContent = Kid.isOn() ? "Grown-up view" : "Kid mode";
