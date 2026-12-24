@@ -25,7 +25,7 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import __version__, download, guide_parse, kid, photo, updater as app_updater
+from . import __version__, bench, download, guide_parse, kid, photo, updater as app_updater
 from .library import HAVE_LIBZIM, Library
 from .settings import Settings
 
@@ -54,7 +54,8 @@ def from_this_computer(client_ip, headers):
     elif host.count(":") == 1:
         host = host.split(":")[0]
     return host in _LOCAL_HOSTS
-PHOTO_ROUTES = ("/api/photo-look", "/api/photo-result")
+PHOTO_ROUTES = ("/api/photo-look", "/api/photo-result", "/api/ask-buddy", "/api/ask-result")
+BENCH_ROUTES = ("/api/bench", "/api/bench-photo")        # your progress, notes and photos, from any of your devices
 
 TOOLBAR = (
     '<div style="position:sticky;top:0;z-index:99999;background:#0f172a;color:#e5e7eb;font:600 15px system-ui,sans-serif;'
@@ -75,6 +76,7 @@ class App:
         os.makedirs(data_dir, exist_ok=True)
         self.settings = Settings(data_dir)
         self.buddy = photo.Buddy(self.settings)     # the Photo button: Buddy says what a part is (photo.py)
+        self.bench = bench.Bench(data_dir)           # progress, notes and photos every device shares (bench.py)
         self.listing_url = listing_url
         self.downloader = download.Downloader(data_dir)
         self.library = None
@@ -221,8 +223,20 @@ def make_handler(app):
                 return self._static("guide.html")
             if route == "/setup":
                 return self._static("setup.html")
+            if route == "/log":
+                return self._static("log.html")
+            if route == "/sw.js":                  # from the top, so it can keep the pages for offline (see sw.js)
+                return self._static("sw.js")
             if route.startswith("/static/"):
                 return self._static(os.path.basename(route))
+            if route == "/api/bench":
+                return self._send(200, app.bench.everything(), extra={"Cache-Control": "no-store"})
+            if route == "/api/bench-photo":
+                pid = (urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("id") or [""])[0]
+                jpg = app.bench.photo(pid)
+                if jpg is None:
+                    return self._send(404, {"error": "That photo isn't on the workbench computer."})
+                return self._send(200, jpg, "image/jpeg", {"Cache-Control": "private, max-age=31536000, immutable"})
             if route == "/api/status":
                 return self._send(200, {**app.status(), "this_computer": from_this_computer(self.client_address[0], self.headers)})
             if route == "/api/search":
@@ -272,15 +286,17 @@ def make_handler(app):
                 return self._send(200, html, "text/html; charset=utf-8")
             self._send(200, content, mime or "application/octet-stream", {"Cache-Control": "max-age=86400"})
 
-        # -- POST (this computer only, except the Photo button) --
+        # -- POST (this computer only, except the Photo and Ask Buddy buttons) --
         def do_POST(self):
             local = from_this_computer(self.client_address[0], self.headers)
             route = urllib.parse.urlsplit(self.path).path
             # A page on another site can't send this header without the browser asking first, which we never allow.
             if self.headers.get("X-RepairBench") != "1":
                 return self._send(403, {"error": "Changes can only be made on the workbench computer."})
-            if route in PHOTO_ROUTES:               # a phone at the bench takes the photo: it changes nothing here
+            if route in PHOTO_ROUTES:               # a phone at the bench takes the photo or asks: it changes nothing here
                 return self._photo(route)
+            if route in BENCH_ROUTES:               # your own progress and notes, from any device; never settings
+                return self._bench(route)
             if not local:
                 return self._send(403, {"error": "Changes can only be made on the workbench computer."})
             length = int(self.headers.get("Content-Length") or 0)
@@ -333,11 +349,34 @@ def make_handler(app):
                     raise ValueError("bad request")
                 if route == "/api/photo-look":
                     return self._send(200, app.buddy.look(body.get("image")))
+                if route == "/api/ask-buddy":
+                    return self._send(200, app.buddy.ask(body.get("question"), body.get("path"), body.get("step"), app.library))
+                if route == "/api/ask-result":
+                    return self._send(200, app.buddy.answer(body.get("id")))
                 return self._send(200, {**app.buddy.result(body.get("id"), app.library), "credit": CREDIT})
             except photo.PhotoError as e:
                 return self._send(502, {"error": str(e)})
             except ValueError:
                 return self._send(400, {"error": "bad request"})
+
+        def _bench(self, route):
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = -1
+            if not 0 <= length <= bench.MAX_PHOTO + 4096:
+                return self._send(413, {"error": "That's too big to keep."})
+            try:
+                body = json.loads(self.rfile.read(length) or b"{}")
+                if not isinstance(body, dict):
+                    raise bench.BenchError("bad request")
+                if route == "/api/bench":
+                    return self._send(200, {"took": app.bench.put(body.get("items"))})
+                return self._send(200, {"kept": app.bench.save_photo(body.get("id"), body.get("image"))})
+            except (bench.BenchError, ValueError) as e:
+                return self._send(400, {"error": str(e) or "bad request"})
+            except OSError:
+                return self._send(500, {"error": "The workbench computer couldn't save that. Is its disk full?"})
 
     return Handler
 

@@ -40,12 +40,39 @@ class FrontEnd(unittest.TestCase):
         js = read("common.js")
         known = set(re.findall(r"^\s{4}(\w+): '", js, re.M))
         used = set()
-        for name in ("index.html", "guide.html", "setup.html", "common.js"):
+        for name in ("index.html", "guide.html", "setup.html", "log.html", "common.js", "mine.js", "ask.js", "offline.js"):
             text = read(name)
             used |= set(re.findall(r'ICON\("(\w+)"', text))
             used |= set(re.findall(r'data-ico="(\w+)"', text))
         self.assertTrue(used)
         self.assertEqual(used - known, set())
+
+    def test_bench_tools_are_wired_into_the_guide(self):
+        html = read("guide.html")
+        for script in ("offline.js", "mine.js", "voice.js", "ask.js"):
+            self.assertLess(html.index("/static/common.js"), html.index("/static/" + script))
+        for bit in ("What you&#8217;ll need for this job", "needCard()", "Mine.strip", "Ask.open", "Offline.keep", "Voice.listen",
+                    "Voice.say", "Sync.ready", "rb-synced", "Mine.isOpen()"):
+            self.assertIn(bit, html)
+        self.assertLess(html.index("needCard();"), html.index("'My notes"))         # what you need comes first
+
+    def test_sync_sends_every_change(self):
+        js = read("common.js")
+        self.assertIn("const Sync", js)
+        for kind in ("progress", "saved", "recent", "finished", "checks", "notes"):
+            self.assertIn('"' + kind + '"', js)
+        self.assertIn('post("/api/bench"', js)
+        self.assertIn('post("/api/bench-photo"', js)
+        self.assertNotIn('"rb-text"', js.split("const Sync")[1])       # a device's own settings stay on that device
+        mine = read("mine.js")
+        self.assertIn('Sync.mark("photos"', mine)
+        self.assertIn("Sync.upload", mine)
+        self.assertIn('"/log"', read("sw.js"))
+        self.assertIn('href="/log"', read("index.html"))
+
+    def test_voice_only_takes_short_commands(self):
+        js = read("voice.js")
+        self.assertIn("split(/\\s+/).length > 4", js)
 
     @unittest.skipUnless(shutil.which("node"), "node isn't installed")
     def test_scripts_parse(self):
