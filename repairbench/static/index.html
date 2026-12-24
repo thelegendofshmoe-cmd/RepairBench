@@ -1,52 +1,149 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="manifest" href="/static/manifest.webmanifest"><link rel="icon" href="/static/icon-192.png"><meta name="theme-color" content="#1d4ed8">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="/static/manifest.webmanifest"><link rel="icon" href="/static/icon-192.png"><meta name="theme-color" content="#0f172a">
 <title>RepairBench</title><link rel="stylesheet" href="/static/style.css"></head>
 <body>
-<header class="top"><a class="brand" href="/">RepairBench</a><nav><a href="#" id="kidtoggle">Kid mode</a><a href="/setup">Setup</a></nav></header>
+<header class="top"><a class="brand" href="/"><span class="mark" id="logo"></span><span class="label">RepairBench</span></a>
+  <nav><button class="iconbtn" id="kidtoggle" aria-pressed="false" title="Kid mode"></button><a class="iconbtn" href="/setup" id="setuplink" title="Setup"></a></nav></header>
 <main>
   <div id="notice"></div>
-  <form class="search" id="f"><input id="q" type="search" placeholder="What are you fixing? e.g. PS5 controller stick" autofocus autocomplete="off"><button>Search</button><button type="button" class="quiet" id="photobtn" hidden>Photo</button></form>
+  <section class="hero" id="hero"><h1>What are you fixing?</h1><p>Search the offline iFixit guides by device, part or job.</p></section>
+  <form class="search" id="f" role="search">
+    <div class="field"><span id="searchico"></span>
+      <input id="q" type="search" enterkeyhint="search" placeholder="e.g. PS5 controller stick" autocomplete="off" aria-label="Search guides">
+      <button type="button" class="cam" id="photobtn" title="Photo: what part is this?" aria-label="Take a photo of a part" hidden></button></div>
+    <button>Search</button></form>
   <input type="file" id="photofile" accept="image/*" capture="environment" hidden>
   <div id="photo"></div>
-  <div id="out" class="results"></div>
+  <div id="home"></div>
+  <div id="out"></div>
 </main>
 <footer class="credit" id="credit"></footer>
 <script src="/static/common.js"></script>
 <script>
-const out = document.getElementById("out"), q = document.getElementById("q");
+const out = document.getElementById("out"), home = document.getElementById("home"), q = document.getElementById("q");
+document.getElementById("logo").innerHTML = ICON("logo");
+document.getElementById("searchico").outerHTML = ICON("search");
+document.getElementById("photobtn").innerHTML = ICON("camera");
+document.getElementById("setuplink").innerHTML = ICON("gear") + '<span class="label">Setup</span>';
 const kidToggle = document.getElementById("kidtoggle");
-const kidLabel = () => kidToggle.textContent = localStorage.getItem("rb-kid") === "1" ? "Kid mode: on" : "Kid mode: off";
-kidToggle.onclick = e => { e.preventDefault(); localStorage.setItem("rb-kid", localStorage.getItem("rb-kid") === "1" ? "0" : "1"); kidLabel(); };
+const kidLabel = () => {
+  const on = localStorage.getItem("rb-kid") === "1";
+  kidToggle.setAttribute("aria-pressed", on ? "true" : "false");
+  kidToggle.innerHTML = ICON("kid") + '<span class="label">' + (on ? "Kid mode on" : "Kid mode") + '</span>';
+};
+kidToggle.onclick = () => { localStorage.setItem("rb-kid", localStorage.getItem("rb-kid") === "1" ? "0" : "1"); kidLabel(); toast(localStorage.getItem("rb-kid") === "1" ? "Kid mode is on for guides" : "Kid mode is off"); };
 kidLabel();
+function toast(text) { const t = document.createElement("div"); t.className = "toast"; t.textContent = text; document.body.appendChild(t); setTimeout(() => t.remove(), 2300); }
+
+const QUICK = ["PS5 stick drift", "iPhone battery", "Joy-Con drift", "MacBook Air battery", "laptop fan", "ribbon cable", "screen replacement", "charging port"];
+
+// -- the home screen: what you were doing, what you saved, what you opened lately --
+function tile(r, foot) {
+  const bg = r.image ? ' style="background-image:url(&quot;' + esc(zimUrl(r.image)) + '&quot;)"' : "";
+  return '<a class="card tile" href="/guide?path=' + encodeURIComponent(r.path) + '"><div class="thumb"' + bg + '>' + (r.image ? "" : ICON("tool")) + '</div>' +
+    '<div class="tbody"><h3>' + esc(r.title) + '</h3>' + foot + '</div></a>';
+}
+function shelf(icon, title, items, footFn, extra) {
+  if (!items.length) return "";
+  return '<section class="section"><div class="section-head"><h2>' + ICON(icon) + esc(title) + '</h2>' + (extra || "") + '</div>' +
+    '<div class="shelf">' + items.map(r => tile(r, footFn(r))).join("") + '</div></section>';
+}
+function renderHome() {
+  if (q.value.trim()) { home.innerHTML = ""; return; }
+  const going = Store.inProgress(), saved = Store.saved(), seen = new Set([...going, ...saved].map(r => r.path));
+  const recent = Store.recent().filter(r => !seen.has(r.path)).slice(0, 8), done = Store.finishedList().slice(0, 8);
+  let html = '<div class="quick">' + QUICK.map(t => '<a href="/?q=' + encodeURIComponent(t) + '" data-q="' + esc(t) + '">' + esc(t) + '</a>').join("") + '</div>';
+  html += shelf("play", "Keep going", going, r => {
+    const pct = Math.round(100 * r.done.length / Math.max(1, r.steps));
+    return '<div class="meter"><div style="width:' + pct + '%"></div></div><span class="small muted">' + r.done.length + ' of ' + r.steps + ' steps done &middot; ' + ago(r.at) + '</span>';
+  });
+  html += shelf("star", "Saved guides", saved, r => '<div class="chips">' + metaPills(r) + '</div>');
+  html += shelf("history", "Opened lately", recent, r => '<span class="small muted">' + ago(r.at) + '</span>',
+    '<button class="more" id="clearrecent">Clear</button>');
+  html += shelf("trophy", "Finished", done, r => '<span class="small muted">' + ICON("check") + ' Finished ' + ago(r.at) + (r.times > 1 ? " (" + r.times + " times)" : "") + '</span>');
+  home.innerHTML = html;
+  home.querySelectorAll(".quick a").forEach(a => a.onclick = e => { e.preventDefault(); q.value = a.dataset.q; submit(); });
+  const cr = document.getElementById("clearrecent");
+  if (cr) cr.onclick = () => { Store.clearRecent(); renderHome(); };
+}
+
 async function boot() {
-  const s = await api("/api/status");
+  renderHome();
+  if (window.matchMedia("(min-width: 900px)").matches) q.focus();     // ready to type at the bench; a phone keeps its keyboard down
+  const start = new URLSearchParams(location.search).get("q");
+  if (start) { q.value = start; renderHome(); run(start); }
+  let s;
+  try { s = await api("/api/status"); }
+  catch (e) { document.getElementById("notice").innerHTML = '<div class="notice bad">' + ICON("alert") + '<span>' + esc(e.message) + '</span></div>'; return; }
   document.getElementById("credit").textContent = s.credit;
   const n = document.getElementById("notice");
-  if (!s.libzim_installed) n.innerHTML = '<div class="notice bad">The libzim package is missing. Close this window and run start_repairbench.bat again.</div>';
-  else if (!s.ready) n.innerHTML = '<div class="notice warn">No guides yet. <a href="/setup">Open Setup</a> to download the iFixit guides file (about 4 GB).</div>';
-  else if (s.update.newer_available) n.innerHTML = '<div class="notice">A newer guides file (' + esc(s.update.newest) + ') is out. <a href="/setup">Get it on Setup</a>.</div>';
+  if (!s.libzim_installed) n.innerHTML = '<div class="notice bad">' + ICON("alert") + '<span>The libzim package is missing. Close this window and run start_repairbench.bat again.</span></div>';
+  else if (!s.ready) n.innerHTML = '<div class="notice warn">' + ICON("info") + '<span>No guides yet. <a href="/setup">Open Setup</a> to download the iFixit guides file (about 4 GB).</span></div>';
+  else if (s.update.newer_available) n.innerHTML = '<div class="notice">' + ICON("info") + '<span>A newer guides file (' + esc(s.update.newest) + ') is out. <a href="/setup">Get it on Setup</a>.</span></div>';
   document.getElementById("photobtn").hidden = !s.photo || !s.photo.linked || !s.ready;
-  const start = new URLSearchParams(location.search).get("q");
-  if (start) { q.value = start; run(start); }
+  if (s.ready && s.file && s.file.articles) document.querySelector("#hero p").textContent =
+    "Search " + s.file.articles.toLocaleString() + " offline iFixit pages by device, part or job.";
+}
+
+// -- results --
+let last = [], filter = "all";
+const FILTERS = [
+  ["all", "All", r => true],
+  ["guide", "Guides", r => r.kind === "guide"],
+  ["teardown", "Teardowns", r => r.kind === "teardown"],
+  ["easy", "Easy", r => diffClass(r.difficulty) === "d-easy"],
+  ["mid", "Moderate", r => diffClass(r.difficulty) === "d-mid"],
+  ["hard", "Hard", r => diffClass(r.difficulty) === "d-hard"],
+  ["saved", "Saved", r => Store.isSaved(r.path)],
+];
+function card(r) {
+  const p = Store.progress(r.path), saved = Store.isSaved(r.path);
+  const img = r.image ? '<img loading="lazy" src="' + zimUrl(r.image) + '" alt="">' : '<div class="noimg">' + ICON("tool") + '</div>';
+  const prog = p && p.done && p.done.length ? '<div class="prog">' + (p.done.length >= p.steps ? ICON("check") + "Done before" :
+    ICON("play") + p.done.length + ' of ' + p.steps + ' done <div class="meter"><div style="width:' + Math.round(100 * p.done.length / Math.max(1, p.steps)) + '%"></div></div>') + '</div>' : "";
+  return '<a class="card result" href="/guide?path=' + encodeURIComponent(r.path) + '"><div class="rthumb">' + img +
+    (saved ? '<span class="badge" title="Saved">' + ICON("star") + '</span>' : "") + '</div><div style="min-width:0">' +
+    '<h3>' + esc(r.title) + '</h3><div class="chips">' + metaPills(r) + '</div>' +
+    (r.summary ? '<div class="sum">' + esc(r.summary) + '</div>' : "") + prog + '</div></a>';
 }
 function cards(results) {
-  return results.map(r => {
-      if (r.kind === "device") return '<a class="card result" href="' + zimUrl(r.path) + '"><div><h3>' + esc(r.title) + '</h3><div class="muted small">Device page: all its guides and parts</div></div></a>';
-      const chips = [r.kind === "teardown" ? "Teardown" : "", r.difficulty, r.time_required, r.steps ? r.steps + " steps" : ""].filter(Boolean)
-        .map(c => '<span class="chip">' + esc(c) + '</span>').join("");
-      const img = r.image ? '<img loading="lazy" src="' + zimUrl(r.image) + '" alt="">' : '<img alt="">';
-      return '<a class="card result" href="/guide?path=' + encodeURIComponent(r.path) + '">' + img + '<div><h3>' + esc(r.title) + '</h3><div class="chips">' + chips + '</div><div class="muted small">' + esc(r.summary || "") + '</div></div></a>';
-  }).join("");
+  const guides = results.filter(r => r.kind !== "device"), devices = results.filter(r => r.kind === "device");
+  const counts = FILTERS.map(([id, , fn]) => guides.filter(fn).length);
+  if (!counts[FILTERS.findIndex(x => x[0] === filter)]) filter = "all";
+  const shown = guides.filter(FILTERS.find(x => x[0] === filter)[2]);
+  let html = '<div class="results-head"><h2>' + guides.length + ' guide' + (guides.length === 1 ? "" : "s") + '</h2>' +
+    (devices.length ? '<span class="muted small">and ' + devices.length + ' device page' + (devices.length === 1 ? "" : "s") + '</span>' : "") + '</div>';
+  if (guides.length > 1) html += '<div class="filters" role="toolbar" aria-label="Filter results">' + FILTERS.map(([id, label], k) =>
+    (k === 0 || counts[k]) ? '<button type="button" data-f="' + id + '" aria-pressed="' + (filter === id) + '">' + label + ' <span class="n">' + counts[k] + '</span></button>' : "").join("") + '</div>';
+  html += '<div class="results">' + shown.map(card).join("") + '</div>';
+  if (devices.length) html += '<section class="section"><div class="section-head"><h2>' + ICON("device") + 'Device pages</h2></div><div class="device-list">' +
+    devices.map(d => '<a href="' + zimUrl(d.path) + '">' + ICON("page") + esc(d.title) + '</a>').join("") + '</div></section>';
+  return html;
+}
+function showResults(results) {
+  out.innerHTML = cards(results);
+  out.querySelectorAll(".filters button").forEach(b => b.onclick = () => { filter = b.dataset.f; showResults(results); });
 }
 async function run(text) {
-  out.innerHTML = '<p class="muted">Searching...</p>';
+  filter = "all";
+  out.innerHTML = '<div class="results">' + '<div class="skeleton"></div>'.repeat(4) + '</div>';
   try {
-    const d = await api("/api/search?q=" + encodeURIComponent(text) + "&limit=25");
-    if (!d.results.length) { out.innerHTML = '<p class="muted">No guides matched. Try the device name, or fewer words.</p>'; return; }
-    out.innerHTML = cards(d.results);
-  } catch (e) { out.innerHTML = '<div class="notice bad">' + esc(e.message) + '</div>'; }
+    const d = await api("/api/search?q=" + encodeURIComponent(text) + "&limit=30");
+    last = d.results;
+    if (!d.results.length) { out.innerHTML = '<div class="empty">' + ICON("search") + '<p>No guides matched "' + esc(text) + '".<br>Try the device name, or fewer words.</p></div>'; return; }
+    showResults(d.results);
+  } catch (e) { out.innerHTML = '<div class="notice bad">' + ICON("alert") + '<span>' + esc(e.message) + '</span></div>'; }
 }
+function submit() {
+  const text = q.value.trim(); if (!text) return;
+  history.replaceState(null, "", "/?q=" + encodeURIComponent(text));
+  photoBox.innerHTML = "";
+  renderHome();
+  run(text);
+  q.blur();
+}
+q.addEventListener("input", () => { if (!q.value.trim()) { out.innerHTML = ""; history.replaceState(null, "", "/"); renderHome(); } });
 
 // The Photo button: Buddy, on this computer, says what the part is, and the guides for it show here.
 const photoBox = document.getElementById("photo"), photoFile = document.getElementById("photofile");
@@ -69,10 +166,10 @@ function shrink(file) {             // a phone photo is often 5 MB or more: send
   });
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-function photoNote(text, bad) { photoBox.innerHTML = '<div class="notice' + (bad ? ' bad' : '') + '">' + esc(text) + '</div>'; }
+function photoNote(text, bad) { photoBox.innerHTML = '<div class="notice' + (bad ? ' bad' : '') + '">' + ICON(bad ? "alert" : "camera") + '<span>' + esc(text) + '</span></div>'; }
 async function lookAt(file) {
   const turn = ++photoTurn;
-  out.innerHTML = "";
+  out.innerHTML = ""; home.innerHTML = "";
   photoNote("Getting the photo ready...");
   try {
     const image = await shrink(file);
@@ -99,14 +196,11 @@ function showPhoto(r, image) {
     + '<p class="muted small">' + esc(sure) + (a.why ? ": " + esc(a.why) : ".") + '</p>' + nums
     + (a.note ? '<p class="muted small">' + esc(a.note) + '</p>' : "")
     + '<div class="chips">Searched: ' + chips + '</div></div></div>';
-  out.innerHTML = r.results.length ? cards(r.results) : '<p class="muted">No guides matched what Buddy saw. Try a search with the device name, or a closer photo of its label.</p>';
+  if (r.results.length) showResults(r.results);
+  else out.innerHTML = '<p class="muted">No guides matched what Buddy saw. Try a search with the device name, or a closer photo of its label.</p>';
 }
-document.getElementById("f").addEventListener("submit", ev => {
-  ev.preventDefault();
-  const text = q.value.trim(); if (!text) return;
-  history.replaceState(null, "", "/?q=" + encodeURIComponent(text));
-  run(text);
-});
+document.getElementById("f").addEventListener("submit", ev => { ev.preventDefault(); submit(); });
+window.addEventListener("pageshow", e => { if (e.persisted) { renderHome(); if (last.length) showResults(last); } });
 boot();
 </script>
 </body></html>

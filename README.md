@@ -23,10 +23,23 @@ On Linux or macOS, run `./start_repairbench.sh` instead.
 
 ## Using it
 
-- **Search:** type the device and the job, like `ps5 stick drift`, `MacBook Air battery` or `ribbon cable`.
-  Common bench shorthand like PS5, MBP and Joy-Con gets spelled out to match iFixit's titles.
-- **Guide view:** shows tools and parts first, then every step. **One step at a time** shows one big step on the
-  screen. Use **Next**/**Back**, or the arrow keys or the space bar. Click a photo to fill the screen.
+- **Search:** type the device and the job, like `ps5 stick drift`, `MacBook Air battery` or `ribbon cable`, or tap
+  one of the quick picks under the search box. Common bench shorthand like PS5, MBP and Joy-Con gets spelled out to
+  match iFixit's titles. The filters above the results narrow them to guides, teardowns, a difficulty or your saved
+  guides.
+- **Home screen:** shows **Keep going** (guides you're partway through, with how far you got), **Saved guides**,
+  **Opened lately** and **Finished**.
+- **Guide view:** opens on an overview with the cover photo, difficulty, time, a progress bar and one big button to
+  start or pick up where you left off. Tick off **Tools** and **Parts** as you gather them, and jot screw sizes or
+  part numbers in **My notes**; both save as you go. Steps show one at a time, big. **Next** marks a step done, and
+  **Back**, the arrow keys, the space bar or a swipe move between steps. The list button at the top jumps to any
+  step and shows which are done. Click a photo to fill the screen.
+- **Options (⋮ at the top):** all steps on one page, bigger or smaller text, **Keep the screen on** while a guide is
+  open (works on the workbench computer and on the secure `https://` address), kid mode, the original page and the
+  guide on iFixit.
+- **Save** (the star) keeps a guide on the home screen.
+- Progress, saved guides, ticks and notes stay in the browser you used, so the phone and the workbench computer
+  each keep their own. Clearing the browser's data for RepairBench clears them.
 - **Original page** opens the guide as iFixit laid it out, including device pages with all their guides.
 
 ## Newer guides
