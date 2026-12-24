@@ -30,16 +30,33 @@ On Linux or macOS, run `./start_repairbench.sh` instead.
 - **Home screen:** shows **Keep going** (guides you're partway through, with how far you got), **Saved guides**,
   **Opened lately** and **Finished**.
 - **Guide view:** opens on an overview with the cover photo, difficulty, time, a progress bar and one big button to
-  start or pick up where you left off. Tick off **Tools** and **Parts** as you gather them, and jot screw sizes or
-  part numbers in **My notes**; both save as you go. Steps show one at a time, big. **Next** marks a step done, and
-  **Back**, the arrow keys, the space bar or a swipe move between steps. The list button at the top jumps to any
-  step and shows which are done. Click a photo to fill the screen.
+  start or pick up where you left off. Right under it, **What you'll need for this job** lists the guide's tools and
+  parts, so you can get them all out before step 1. Ticking them off is optional. Jot screw sizes or part numbers in
+  **My notes**; it saves as you go. Steps show one at a time, big. **Next** marks a step done, and **Back**, the arrow
+  keys, the space bar or a swipe move between steps. The list button at the top jumps to any step and shows which are
+  done. Click a photo to fill the screen.
+- **Your own photos and the screw map:** every step has **Add photo** (and the overview has one for "before you
+  start"). On a phone it opens the camera. Tap your photo to open it full screen, then tap where each screw came out:
+  a numbered pin drops there, and you can write what it was ("6.5 mm Phillips, black"). The small copy under the step
+  shows the pins, so putting it back together is easy.
+- **Ask Buddy:** when Buddy is linked (see the Photo button below), the overview and every step have **Ask Buddy**.
+  Type a question, or tap one of the suggestions, and Buddy answers on the workbench computer with that step's text in
+  front of him. He waits his turn behind anything else he's doing. He can be wrong, so go by the guide when they differ.
 - **Options (⋮ at the top):** all steps on one page, bigger or smaller text, **Keep the screen on** while a guide is
-  open (works on the workbench computer and on the secure `https://` address), kid mode, the original page and the
-  guide on iFixit.
-- **Save** (the star) keeps a guide on the home screen.
-- Progress, saved guides, ticks and notes stay in the browser you used, so the phone and the workbench computer
-  each keep their own. Clearing the browser's data for RepairBench clears them.
+  open, **Read each step out loud**, **Hands-free** (say "next", "back", "repeat" or "stop"), kid mode, the original
+  page and the guide on iFixit. Keeping the screen on and hands-free work on the workbench computer and on the secure
+  `https://` address. Hands-free uses Chrome's speech service, so on Android it needs an internet connection; reading
+  out loud doesn't.
+- **Save** (the star) keeps a guide on the home screen. On the secure `https://` address it also keeps the guide and
+  its photos on that phone, so it opens with no signal (the home screen marks it **No signal OK**). Removing the star
+  frees that space again.
+- **Repair log** (the page button at the top of the home screen): every guide you've worked on, with how far you got,
+  your notes and your photos with their pins.
+- **Every device sees the same:** progress, saved guides, ticks, notes and your photos are kept on the workbench
+  computer (in `data/bench/`, which updates never touch), so you can start on the phone and carry on at the tower.
+  Each device keeps its own copy too and sends its changes once it can reach the workbench computer again. If the
+  same thing changed in two places, the newest change wins. Any device that can open RepairBench can change these,
+  the same as it can use the Photo button; settings still change only on the workbench computer.
 - **Original page** opens the guide as iFixit laid it out, including device pages with all their guides.
 
 ## Newer guides

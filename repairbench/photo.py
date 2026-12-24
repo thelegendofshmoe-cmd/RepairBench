@@ -71,7 +71,7 @@ class Buddy:
             self.settings.update(buddy_url=where, buddy_key=key)
         return {"ok": True}
 
-    def _call(self, path, body):
+    def _call(self, path, body, missing="This Buddy can't look at photos yet. He updates himself; try again later."):
         if not self.linked():
             raise PhotoError("Buddy isn't linked yet. Photos need Buddy running on this computer; he links up by himself "
                              "within a few minutes of starting.")
@@ -89,7 +89,7 @@ class Buddy:
             if e.code == 403:
                 raise PhotoError("Buddy didn't accept RepairBench's key. Restart Buddy so he links up again.") from None
             if e.code == 404:
-                raise PhotoError("This Buddy can't look at photos yet. He updates himself; try again later.") from None
+                raise PhotoError(missing) from None
             raise PhotoError(said or f"Buddy answered with error {e.code}.") from None
         except (urllib.error.URLError, OSError, ValueError):
             raise PhotoError("Couldn't reach Buddy on this computer. Is he running?") from None
@@ -113,6 +113,65 @@ class Buddy:
             out["answer"] = clean_answer(got["answer"])
             out["searched"], out["results"] = search(library, out["answer"])
         return out
+
+
+    # -- Ask Buddy: a question about the step you're on --
+    def ask(self, question, path, step, library):
+        """Sends a question about one step of a guide to Buddy, with that step's text. -> {"id", "state", "place"?}."""
+        question = re.sub(r"\s+", " ", str(question or "")).strip()
+        if not question:
+            raise PhotoError("Type a question first.")
+        if len(question) > MAX_QUESTION:
+            raise PhotoError(f"Keep the question under {MAX_QUESTION} characters.")
+        if library is None:
+            raise PhotoError("No guides file yet.")
+        try:
+            g = library.guide(str(path or ""))
+        except KeyError:
+            raise PhotoError("That guide isn't in the offline file.") from None
+        try:
+            step = max(0, min(len(g["steps"]), int(step or 0)))
+        except (TypeError, ValueError):
+            step = 0
+        got = self._call("/api/bench_ask", {"question": question, "guide": g.get("title") or g["path"], "step": step,
+                                            "steps": len(g["steps"]), "context": step_context(g, step)}, ASK_MISSING)
+        return {k: got[k] for k in ("id", "state", "place", "error") if k in got}
+
+    def answer(self, aid):
+        """-> Buddy's answer so far: {"state", "answer"?, "so_far"?, "place"?, "error"?}."""
+        aid = str(aid or "")
+        if not re.fullmatch(r"[0-9a-f]{6,32}", aid):
+            raise PhotoError("That question isn't known.")
+        got = self._call("/api/bench_answer", {"id": aid}, ASK_MISSING)
+        out = {k: got[k] for k in ("state", "place", "error") if k in got}
+        for k in ("answer", "so_far"):
+            if isinstance(got.get(k), str):
+                out[k] = got[k][:MAX_ANSWER]
+        return out
+
+
+MAX_QUESTION = 500
+MAX_ANSWER = 4000
+ASK_MISSING = "This Buddy can't answer questions yet. He updates himself; try again later."
+
+
+def step_context(g, step):
+    """What Buddy is told about the guide: its tools and parts, and the step you're on (or the introduction)."""
+    out = []
+    if g.get("tools"):
+        out.append("Tools: " + ", ".join(g["tools"]))
+    if g.get("parts"):
+        out.append("Parts: " + ", ".join(g["parts"]))
+    if step <= 0:
+        if g.get("introduction"):
+            out.append("Introduction: " + g["introduction"])
+        out.append("Steps: " + "; ".join(f"{s['number']}. " + (s["lines"][0]["text"] if s["lines"] else "") for s in g["steps"][:30]))
+    else:
+        s = g["steps"][step - 1]
+        out.append(f"Step {s['number']}:")
+        for ln in s["lines"]:
+            out.append("- " + (ln["kind"].capitalize() + ": " if ln.get("kind") else "") + ln["text"])
+    return "\n".join(out)[:5000]
 
 
 def clean_answer(a):

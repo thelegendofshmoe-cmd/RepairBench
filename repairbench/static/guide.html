@@ -18,12 +18,17 @@
 </div>
 <div class="sheet" id="stepsheet" role="dialog" aria-label="All steps"><div class="panel"><div class="ph">All steps<button class="iconbtn" data-close aria-label="Close"></button></div><div id="steprows"></div></div></div>
 <div class="sheet" id="menusheet" role="dialog" aria-label="Options"><div class="panel"><div class="ph">Options<button class="iconbtn" data-close aria-label="Close"></button></div><div id="menurows"></div></div></div>
+<div class="hearing" id="hearing" hidden><span id="hearword"></span><button class="iconbtn" id="hearoff" aria-label="Stop listening"></button></div>
 <div class="zoom" id="zoom" role="dialog" aria-label="Zoomed photo"><img id="zimg" alt=""><button class="zclose" aria-label="Close">&#215;</button>
   <div class="zhint">Tap to zoom in, pinch or scroll to zoom, drag to look around</div></div>
 <footer class="credit" id="credit"></footer>
 <script src="/static/common.js"></script>
 <script src="/static/zoom.js"></script>
 <script src="/static/kid.js"></script>
+<script src="/static/offline.js"></script>
+<script src="/static/mine.js"></script>
+<script src="/static/voice.js"></script>
+<script src="/static/ask.js"></script>
 <script>
 const path = new URLSearchParams(location.search).get("path") || "";
 const main = document.getElementById("main"), bar = document.getElementById("bar"), $ = id => document.getElementById(id);
@@ -43,7 +48,6 @@ document.querySelectorAll(".sheet").forEach(s => s.addEventListener("click", e =
 if (document.referrer && new URL(document.referrer, location.href).origin === location.origin && history.length > 1)
   $("back").onclick = e => { e.preventDefault(); history.back(); };
 
-function toast(text) { const t = document.createElement("div"); t.className = "toast"; t.textContent = text; document.body.appendChild(t); setTimeout(() => t.remove(), 2300); }
 function applyText() { document.body.classList.remove("ts--1", "ts-1", "ts-2", "ts-3"); if (textSize) document.body.classList.add("ts-" + textSize); }
 applyText();
 
@@ -66,14 +70,21 @@ function lineHtml(ln) {
 function checklist(kind, title, icon, items) {
   if (!items.length) return "";
   const c = Store.checks(g.path)[kind] || [];
-  return '<div class="card"><h2>' + ICON(icon) + title + '<span class="count" id="count-' + kind + '"></span></h2><ul class="checklist">' +
+  return '<div class="needpart"><h3>' + ICON(icon) + title + '<span class="count" id="count-' + kind + '"></span></h3><ul class="checklist">' +
     items.map((t, j) => '<li><label><input type="checkbox" data-kind="' + kind + '" data-j="' + j + '"' + (c.includes(j) ? " checked" : "") + '><span>' + esc(t) + '</span></label></li>').join("") + '</ul></div>';
+}
+// What you'll need for this job, right at the start, so you can get it all out before step 1.
+function needCard() {
+  if (!g.tools.length && !g.parts.length) return '<section class="card need"><h2>' + ICON("tool") + 'What you&#8217;ll need for this job</h2><p class="muted small">This guide doesn&#8217;t list any tools or parts.</p></section>';
+  return '<section class="card need" id="need"><h2>' + ICON("tool") + 'What you&#8217;ll need for this job</h2>' +
+    '<div class="needcols">' + checklist("tools", "Tools", "tool", g.tools) + checklist("parts", "Parts", "part", g.parts) + '</div>' +
+    '<p class="small muted">Tick things off as you lay them out, if that helps. You don&#8217;t have to tick anything to start.</p></section>';
 }
 function countChecks() {
   for (const kind of ["tools", "parts"]) {
     const el = $("count-" + kind); if (!el) continue;
     const boxes = [...main.querySelectorAll('input[data-kind="' + kind + '"]')], got = boxes.filter(b => b.checked).length;
-    el.textContent = got === boxes.length ? "All on the bench" : got + " of " + boxes.length;
+    el.textContent = got === boxes.length ? "All on the bench" : got ? got + " of " + boxes.length + " out" : boxes.length + "";
     el.classList.toggle("all", got === boxes.length);
   }
 }
@@ -84,14 +95,17 @@ function render() {
     (g.image ? '<img class="cover" src="' + zimUrl(g.image) + '" alt="">' : "") +
     '<div><h1 id="gtitle">' + esc(g.title) + '</h1><div class="chips">' + metaPills(g) + '</div>' + intro +
     '<div class="gprog" id="gprog"></div><div class="actions" id="gactions"></div></div></section>';
-  if (g.tools.length || g.parts.length) html += '<div class="need">' + checklist("tools", "Tools", "tool", g.tools) + checklist("parts", "Parts", "part", g.parts) + '</div>';
+  html += needCard();
   html += '<section class="card notes"><h2>' + ICON("note") + 'My notes</h2><textarea id="notes" placeholder="Screw sizes, where things went, what to order..."></textarea>' +
-    '<p class="small muted" id="notestate">Kept on this device.</p></section></div>';
+    '<p class="small muted" id="notestate">' + KEPT + '</p></section>';
+  html += '<section class="card mine"><h2>' + ICON("camera") + 'Your photos before you start</h2><div class="mstrip" id="mine-0"></div>' +
+    '<p class="small muted">Take one before you open it up, so you know how it all went back together.</p></section></div>';
   html += g.steps.map((s, i) => {
     const photos = s.images.length ? '<div class="photos"><img class="main" src="' + zimUrl(s.images[0]) + '" alt="Step ' + s.number + ' photo">' +
       (s.images.length > 1 ? '<div class="thumbs">' + s.images.map((p, k) => '<img src="' + zimUrl(p) + '" class="' + (k ? "" : "on") + '" alt="">').join("") + '</div>' : "") + '</div>' : '<div></div>';
     return '<section class="card step" id="s' + s.number + '" data-i="' + i + '"><div class="shead"><span class="num">' + s.number + '</span><h2>Step ' + s.number + '</h2>' +
-      '<button class="quiet donebtn" data-i="' + i + '"></button></div><div class="body">' + photos + '<ul class="lines">' + s.lines.map(lineHtml).join("") + '</ul></div></section>';
+      '<button class="quiet donebtn" data-i="' + i + '"></button></div><div class="body">' + photos + '<ul class="lines">' + s.lines.map(lineHtml).join("") + '</ul></div>' +
+      '<div class="stools"><div class="mstrip" id="mine-' + s.number + '"></div><button class="quiet askbtn" data-step="' + s.number + '" hidden>' + ICON("chat") + 'Ask Buddy</button></div></section>';
   }).join("");
   html += '<section class="card finale" id="fin"><div class="big">' + ICON("trophy") + '</div><h2 id="fintitle"></h2>' +
     (g.conclusion ? '<p>' + esc(g.conclusion) + '</p>' : "") + '<div class="actions" id="finactions"></div></section>';
@@ -113,7 +127,12 @@ function render() {
   countChecks();
   const notes = $("notes"); let nt = null;
   notes.value = Store.note(g.path);
-  notes.oninput = () => { clearTimeout(nt); $("notestate").textContent = "Saving..."; nt = setTimeout(() => { Store.setNote(g.path, notes.value.trim() ? notes.value : ""); $("notestate").textContent = "Saved on this device."; }, 500); };
+  notes.oninput = () => { clearTimeout(nt); $("notestate").textContent = "Saving..."; nt = setTimeout(() => { Store.setNote(g.path, notes.value.trim() ? notes.value : ""); $("notestate").textContent = "Saved. " + KEPT; }, 500); };
+  main.querySelectorAll(".askbtn").forEach(b => b.onclick = () => Ask.open(g, +b.dataset.step));
+  main.addEventListener("change", e => { const f = e.target.closest("input[data-step]"); if (f && f.files[0]) addShot(+f.dataset.step, f.files[0], f); });
+  main.addEventListener("click", e => { const b = e.target.closest(".mshot"); if (b) openShot(b.dataset.id); });
+  drawMine();
+  showAsk();
   main.querySelectorAll(".donebtn").forEach(b => b.onclick = () => { const i = +b.dataset.i; done.has(i) ? done.delete(i) : done.add(i); save(); paint(); });
 
   // the title moves up into the top bar once it scrolls out of sight
@@ -130,6 +149,64 @@ function render() {
   show(h > 0 ? h - 1 : -1, h > 0 && !oneStep ? undefined : false);
 }
 let scrolling = null;
+const KEPT = "Kept on this device and on the workbench computer, so your other devices see it too.";
+
+// -- your own photos on each step, with the screw map --
+let mine = [];
+async function drawMine() {
+  if (!Mine.ok) { main.querySelectorAll(".mstrip").forEach(m => m.closest(".mine") ? m.closest(".mine").remove() : m.remove()); return; }
+  try { mine = await Mine.forGuide(g.path); } catch (e) { mine = []; }
+  main.querySelectorAll(".mstrip").forEach(el => { const step = +el.id.slice(5); el.innerHTML = Mine.strip(mine.filter(r => r.step === step), step); });
+}
+async function addShot(step, file, input) {
+  try { const r = await Mine.add(g, step, file); input.value = ""; await drawMine(); openShot(r.id, true); }
+  catch (e) { toast(e.message); }
+}
+function openShot(id, fresh) {
+  const r = mine.find(x => x.id === id); if (!r) return;
+  Mine.open(r, r.step ? "Step " + r.step : "Before you start", drawMine);
+  if (fresh) toast("Tap the photo where each screw came out to drop a numbered pin");
+}
+async function showAsk() {
+  if (!(await Ask.check())) return;
+  main.querySelectorAll(".askbtn").forEach(b => b.hidden = false);
+  const a = $("gactions"); if (a && !$("askover")) paint();
+}
+
+// -- the guide kept on this phone for when there's no signal (saved guides only) --
+let keeping = false;
+async function keepOffline(quietly) {
+  if (!Offline.can || keeping) return;
+  keeping = true;
+  if (!quietly) toast("Keeping this guide on this device for when there's no signal...");
+  const ok = await Offline.keep(g).catch(() => false);
+  keeping = false;
+  if (!quietly) toast(ok ? "Ready with no signal" : "Couldn't keep it on this device. Try again on Wi-Fi.");
+  if ($("gactions")) paint();
+}
+
+// -- reading steps out loud, and hands-free next and back --
+function sayHere() {
+  if (!Voice.reading() || !g) return;
+  if (current < 0) Voice.say(g.title + ". " + (g.tools.length ? "You'll need: " + g.tools.join(", ") + ". " : "") + "Say next to start.");
+  else if (current < n) Voice.say(Voice.stepText(g.steps[current], n));
+  else Voice.say(done.size >= n ? "All steps done. Nice work." : "That's the end of the guide.");
+}
+function hearing(state, cmd) {
+  const box = $("hearing");
+  if (state === "off") { box.hidden = true; return; }
+  if (state === "denied") { box.hidden = true; toast("RepairBench can't use the microphone. Allow it for this site in Chrome's settings."); return; }
+  if (state === "network") { box.hidden = true; toast("Hands-free needs an internet connection on this phone, for Chrome's speech service."); return; }
+  box.hidden = false;
+  $("hearword").textContent = state === "heard" ? "Heard: " + cmd : "Listening: say next, back, repeat or stop";
+}
+function startHands() {
+  if (oneStep === false) { oneStep = true; localStorage.setItem("rb-one-step", "1"); show(current); }
+  Voice.listen({next: () => { if (!busyElsewhere()) next(); }, back: () => { if (!busyElsewhere()) prev(); },
+                repeat: () => { const was = Voice.reading(); if (!was) Voice.setReading(true); sayHere(); if (!was) Voice.setReading(false); },
+                stop: () => { Voice.quiet(); Voice.stopListening(); toast("Stopped listening"); }}, hearing);
+}
+const busyElsewhere = () => Kid.active() || Zoom.isOpen() || Mine.isOpen() || !!document.querySelector(".sheet.on");
 
 function save() { Store.setProgress(g, current, [...done].sort((a, b) => a - b)); }
 function firstOpen() { for (let i = 0; i < n; i++) if (!done.has(i)) return i; return -1; }
@@ -150,7 +227,12 @@ function paint() {
   if (all) acts = '<button class="go" data-go="0">' + ICON("play") + 'Look through the steps</button><button class="quiet" id="restart">Start over</button>';
   else if (count) acts = '<button class="go" data-go="' + resume + '">' + ICON("play") + 'Keep going at step ' + (resume + 1) + '</button>';
   else acts = '<button class="go" data-go="0">' + ICON("play") + 'Start step 1</button>';
-  $("gactions").innerHTML = acts + '<button class="quiet" id="savebig" aria-pressed="' + Store.isSaved(g.path) + '">' + ICON("star") + (Store.isSaved(g.path) ? "Saved" : "Save") + '</button>';
+  const saved = Store.isSaved(g.path);
+  $("gactions").innerHTML = acts + '<button class="quiet" id="savebig" aria-pressed="' + saved + '">' + ICON("star") + (saved ? "Saved" : "Save") + '</button>' +
+    (Ask.isLinked() ? '<button class="quiet" id="askover">' + ICON("chat") + 'Ask Buddy</button>' : "") +
+    (saved && Offline.can ? '<span class="offl' + (Offline.has(g.path) ? " on" : "") + '">' + ICON(Offline.has(g.path) ? "offline" : "cloud") +
+      (Offline.has(g.path) ? "Ready with no signal" : keeping ? "Keeping it on this device..." : "Not on this device yet") + '</span>' : "");
+  if ($("askover")) $("askover").onclick = () => Ask.open(g, 0);
   $("fintitle").textContent = all ? "All " + n + " steps done. Nice work!" : (n - count) + " step" + (n - count === 1 ? "" : "s") + " not marked done yet";
   $("finactions").innerHTML = all ? '<a class="btn" href="/">' + ICON("search") + 'Find another fix</a><button class="quiet" id="restart2">Start over</button>'
     : '<button data-go="' + resume + '">Go to step ' + (resume + 1) + '</button><button class="quiet" id="markall">Mark them all done</button>';
@@ -176,7 +258,7 @@ function show(i, scroll) {
   $("fin").hidden = oneStep && current !== n;
   if (current >= n && done.size >= n) finishedNow();
   history.replaceState(null, "", current >= 0 && current < n ? "#s" + (current + 1) : location.pathname + location.search);
-  if (current !== before) save();
+  if (current !== before) { save(); if (Voice.reading()) sayHere(); }
   paint();
   $("toptitle").classList.toggle("on", oneStep && current >= 0);
   if (scroll === false) return;
@@ -195,7 +277,12 @@ function paintSave() {
   $("save").innerHTML = ICON("star"); $("save").setAttribute("aria-pressed", on ? "true" : "false");
   $("save").title = on ? "Saved. Tap to remove" : "Save this guide";
 }
-function toggleSave() { const on = Store.toggleSaved(g); toast(on ? "Saved. It's on the search page now." : "Removed from saved"); if ($("gactions")) paint(); else paintSave(); }
+function toggleSave() {
+  const on = Store.toggleSaved(g);
+  if (on && Offline.can) keepOffline();
+  else { toast(on ? "Saved. It's on the search page now." : "Removed from saved"); if (!on) Offline.drop(g.path).catch(() => {}); }
+  if ($("gactions")) paint(); else paintSave();
+}
 
 // -- the sheets --
 function closeSheets() { document.querySelectorAll(".sheet.on").forEach(s => s.classList.remove("on")); }
@@ -203,7 +290,7 @@ function openSteps() {
   if (!g || Kid.active()) return;
   const thumb = s => s.images[0] ? '<img src="' + zimUrl(s.images[0]) + '" alt="">' : '<span class="noimg"></span>';
   const first = s => (s.lines[0] && s.lines[0].text) || "";
-  $("steprows").innerHTML = '<button class="row' + (current < 0 ? " on" : "") + '" data-to="-1">' + ICON("tool") + '<span class="t">Overview: tools, parts and notes</span></button>' +
+  $("steprows").innerHTML = '<button class="row' + (current < 0 ? " on" : "") + '" data-to="-1">' + ICON("tool") + '<span class="t">Overview: what you&#8217;ll need, notes and photos</span></button>' +
     g.steps.map((s, i) => '<button class="row' + (i === current ? " on" : "") + (done.has(i) ? " done" : "") + '" data-to="' + i + '">' + thumb(s) +
       '<span class="t"><b>Step ' + s.number + '</b>' + esc(first(s)) + '</span><span class="tick">' + ICON("check") + '</span></button>').join("") +
     '<button class="row' + (current >= n ? " on" : "") + '" data-to="' + n + '">' + ICON("trophy") + '<span class="t">Finish</span></button>';
@@ -218,6 +305,10 @@ function openMenu() {
   rows += '<div class="row">' + ICON("text") + '<span class="t">Text size</span><span class="seg"><button class="quiet" id="m-small" aria-label="Smaller text">A&#8722;</button><button class="quiet" id="m-big" aria-label="Bigger text">A+</button></span></div>';
   rows += '<button class="row" id="m-awake"' + (Awake.supported ? "" : " disabled") + '>' + ICON("sun") + '<span class="t">Keep the screen on' +
     (Awake.supported ? "" : '<b>Works on the secure https address, or on the workbench computer</b>') + '</span><span class="side">' + (Awake.supported ? (Awake.wanted() ? "On" : "Off") : "") + '</span></button>';
+  rows += '<button class="row" id="m-read"' + (Voice.canSpeak ? "" : " disabled") + '>' + ICON("speaker") + '<span class="t">Read each step out loud' +
+    (Voice.canSpeak ? "" : '<b>This browser can&#8217;t read out loud</b>') + '</span><span class="side">' + (Voice.canSpeak ? (Voice.reading() ? "On" : "Off") : "") + '</span></button>';
+  rows += '<button class="row" id="m-hands"' + (Voice.canListen ? "" : " disabled") + '>' + ICON("mic") + '<span class="t">Hands-free: say &#8220;next&#8221; or &#8220;back&#8221;' +
+    (Voice.canListen ? '<b>Uses the mic. On Android it needs internet.</b>' : '<b>Works in Chrome on the secure https address</b>') + '</span><span class="side">' + (Voice.canListen ? (Voice.isListening() ? "On" : "Off") : "") + '</span></button>';
   rows += '<button class="row" id="m-kid">' + ICON("kid") + '<span class="t">' + (kidOn ? "Grown-up view" : "Kid mode") + '</span></button><hr>';
   if (g) rows += '<a class="row" href="' + zimUrl(g.path) + '">' + ICON("page") + '<span class="t">Original page, as iFixit laid it out</span></a>' +
     '<a class="row" href="' + esc(g.ifixit_url) + '" target="_blank" rel="noopener">' + ICON("link") + '<span class="t">Open on iFixit</span></a>';
@@ -227,6 +318,8 @@ function openMenu() {
   bind("m-small", () => { textSize = Math.max(-1, textSize - 1); localStorage.setItem("rb-text", textSize); applyText(); });
   bind("m-big", () => { textSize = Math.min(3, textSize + 1); localStorage.setItem("rb-text", textSize); applyText(); });
   bind("m-awake", () => { Awake.set(!Awake.wanted()); openMenu(); });
+  bind("m-read", () => { const on = !Voice.reading(); Voice.setReading(on); openMenu(); if (on) { closeSheets(); sayHere(); } });
+  bind("m-hands", () => { closeSheets(); if (Voice.isListening()) Voice.stopListening(); else startHands(); });
   bind("m-kid", () => { Kid.setOn(!kidOn); location.replace(location.pathname + location.search); });
   $("menusheet").classList.add("on");
 }
@@ -236,6 +329,17 @@ $("where").onclick = openSteps;
 $("save").onclick = toggleSave;
 $("next").onclick = next;
 $("prev").onclick = prev;
+$("hearoff").innerHTML = ICON("x");
+$("hearoff").onclick = () => { Voice.quiet(); Voice.stopListening(); };
+// something changed on another device (your phone, the laptop): show it here, unless you're typing in it
+window.addEventListener("rb-synced", () => {
+  if (!g || !n || !main.querySelector(".overview")) return;
+  const notes = $("notes"); if (notes && document.activeElement !== notes) notes.value = Store.note(g.path);
+  const c = Store.checks(g.path);
+  main.querySelectorAll(".checklist input").forEach(b => { b.checked = (c[b.dataset.kind] || []).includes(+b.dataset.j); }); countChecks();
+  const p = Store.progress(g.path); if (p && Array.isArray(p.done)) { done = new Set(p.done.filter(i => i >= 0 && i < n)); paint(); }
+  drawMine();
+});
 
 // on a phone: swipe left for the next step, right for the one before (one step at a time only)
 let touchX = null, touchY = null;
@@ -243,7 +347,7 @@ document.addEventListener("touchstart", e => {
   if (e.touches.length === 1) { touchX = e.touches[0].clientX; touchY = e.touches[0].clientY; } else touchX = null;
 }, {passive: true});
 document.addEventListener("touchend", e => {
-  if (touchX === null || Kid.active() || !oneStep || Zoom.isOpen() || document.querySelector(".sheet.on")) return;
+  if (touchX === null || Kid.active() || !oneStep || Zoom.isOpen() || Mine.isOpen() || document.querySelector(".sheet.on")) return;
   if (e.target.closest && e.target.closest("textarea, input, .shelf")) { touchX = null; return; }
   const dx = e.changedTouches[0].clientX - touchX, dy = e.changedTouches[0].clientY - touchY;
   touchX = null;
@@ -251,7 +355,7 @@ document.addEventListener("touchend", e => {
 }, {passive: true});
 document.addEventListener("keydown", e => {
   if (e.key === "Escape" && document.querySelector(".sheet.on")) { closeSheets(); return; }
-  if (["INPUT", "TEXTAREA"].includes(e.target.tagName) || Kid.active() || Zoom.isOpen() || !g || document.querySelector(".sheet.on")) return;
+  if (["INPUT", "TEXTAREA"].includes(e.target.tagName) || Kid.active() || Zoom.isOpen() || Mine.isOpen() || !g || document.querySelector(".sheet.on")) return;
   if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") { e.preventDefault(); next(); }
   if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); prev(); }
 });
@@ -267,12 +371,13 @@ document.addEventListener("keydown", e => {
     $("save").hidden = false;
     paintSave();
     if (!n) { main.innerHTML = '<div class="notice">' + ICON("info") + '<span>This page has no steps RepairBench can read. <a href="' + zimUrl(g.path) + '">Open the original page</a>.</span></div>'; return; }
+    await Sync.ready();                    // pick up where you left off on another device
     const p = Store.progress(g.path);
     if (p && Array.isArray(p.done)) done = new Set(p.done.filter(i => i >= 0 && i < n));
     announcedDone = done.size >= n;
     Awake.on();
     if (Kid.isOn() && g.kid) { $("list").hidden = true; Kid.start(g, main, bar); }
-    else { $("list").hidden = false; render(); }
+    else { $("list").hidden = false; render(); if (Store.isSaved(g.path) && !Offline.has(g.path)) keepOffline(true); if (Voice.handsWanted() && Voice.canListen) startHands(); }
   } catch (e) { main.innerHTML = '<div class="notice bad">' + ICON("alert") + '<span>' + esc(e.message) + ' <a href="/">Back to search</a></span></div>'; }
 })();
 </script>

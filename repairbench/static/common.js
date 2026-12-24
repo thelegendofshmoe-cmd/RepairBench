@@ -44,6 +44,15 @@ const ICON = (() => {
     play: '<path d="M8 5l11 7-11 7z"/>',
     trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7"/>',
     x: '<path d="M6 6l12 12M18 6L6 18"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>',
+    speaker: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+    cloud: '<path d="M7 18.5h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7 9.5a4.5 4.5 0 0 0 0 9z"/><path d="M12 11v5M9.8 13.8L12 16l2.2-2.2"/>',
+    offline: '<path d="M3 3l18 18"/><path d="M8.5 8.6A5.5 5.5 0 0 1 17.6 10.55 4 4 0 0 1 19.4 17.7M16 18.5H7a4.5 4.5 0 0 1-1.6-8.7"/>',
+    pin: '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
+    chat: '<path d="M4.5 5.5h15a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V17.5h-1A1.5 1.5 0 0 1 3 16V7a1.5 1.5 0 0 1 1.5-1.5z"/><path d="M8 10.5h8M8 13.5h5"/>',
+    download: '<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/>',
+    trash: '<path d="M4.5 7h15M10 7V4.5h4V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
     device: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M11 18h2"/>',
   };
   const fill = {play: true};
@@ -59,42 +68,153 @@ const Store = (() => {
   const card = g => ({path: g.path, title: g.title, image: g.image || null, kind: g.kind || "", difficulty: g.difficulty || "",
                       time_required: g.time_required || "", steps: Array.isArray(g.steps) ? g.steps.length : (g.steps || 0)});
   const sortNew = obj => Object.values(obj).sort((a, b) => (b.at || 0) - (a.at || 0));
+  // One guide's entry in one of the shelves below changed: keep it, and send it to the workbench computer (Sync).
+  const shelf = (kind, key, path, value) => {
+    const all = read(key, {});
+    if (value == null) delete all[path]; else all[path] = value;
+    write(key, all);
+    Sync.mark(kind, path, value == null ? null : value);
+  };
   return {
     progress: path => read("rb-progress", {})[path] || null,
-    setProgress(g, step, done) {
-      const all = read("rb-progress", {});
-      all[g.path] = {...card(g), step, done, at: Date.now()};
-      write("rb-progress", all);
-    },
-    clearProgress(path) { const all = read("rb-progress", {}); delete all[path]; write("rb-progress", all); },
+    setProgress(g, step, done) { shelf("progress", "rb-progress", g.path, {...card(g), step, done, at: Date.now()}); },
+    clearProgress(path) { shelf("progress", "rb-progress", path, null); },
     inProgress: () => sortNew(read("rb-progress", {})).filter(p => p.done && p.done.length && p.done.length < p.steps),
     isSaved: path => !!read("rb-saved", {})[path],
     toggleSaved(g) {
-      const all = read("rb-saved", {});
-      if (all[g.path]) delete all[g.path]; else all[g.path] = {...card(g), at: Date.now()};
-      write("rb-saved", all);
-      return !!all[g.path];
+      const on = !read("rb-saved", {})[g.path];
+      shelf("saved", "rb-saved", g.path, on ? {...card(g), at: Date.now()} : null);
+      return on;
     },
     saved: () => sortNew(read("rb-saved", {})),
     addRecent(g) {
-      const list = read("rb-recent", []).filter(r => r.path !== g.path);
-      list.unshift({...card(g), at: Date.now()});
-      write("rb-recent", list.slice(0, 12));
+      const item = {...card(g), at: Date.now()};
+      write("rb-recent", [item, ...read("rb-recent", []).filter(r => r.path !== g.path)].slice(0, 12));
+      Sync.mark("recent", g.path, item);
     },
     recent: () => read("rb-recent", []),
-    clearRecent: () => write("rb-recent", []),
+    clearRecent() { const was = read("rb-recent", []); write("rb-recent", []); was.forEach(r => Sync.mark("recent", r.path, null)); },
     finished(g) {
-      const all = read("rb-finished", {});
-      all[g.path] = {...card(g), at: Date.now(), times: ((all[g.path] || {}).times || 0) + 1};
-      write("rb-finished", all);
+      const was = read("rb-finished", {})[g.path];
+      shelf("finished", "rb-finished", g.path, {...card(g), at: Date.now(), times: ((was || {}).times || 0) + 1});
     },
     finishedList: () => sortNew(read("rb-finished", {})),
     checks: path => read("rb-checks", {})[path] || {tools: [], parts: []},
-    setChecks(path, c) { const all = read("rb-checks", {}); all[path] = c; write("rb-checks", all); },
+    setChecks(path, c) { shelf("checks", "rb-checks", path, c); },
     note: path => read("rb-notes", {})[path] || "",
-    setNote(path, text) { const all = read("rb-notes", {}); if (text) all[path] = text; else delete all[path]; write("rb-notes", all); },
+    setNote(path, text) { shelf("notes", "rb-notes", path, text || null); },
     get: read, set: write,
   };
+})();
+
+// Keeps your progress, saved guides, notes and photos on the workbench computer, so the phone, the laptop and the
+// tower all see the same. Each device keeps its own copy too, so it works with no signal, and sends what changed
+// once it can reach the workbench computer again. The newest change wins; deletions count as changes.
+const Sync = (() => {
+  const SHELF = {progress: "rb-progress", saved: "rb-saved", finished: "rb-finished", checks: "rb-checks", notes: "rb-notes"};
+  const KINDS = [...Object.keys(SHELF), "recent", "photos"];
+  const read = (k, d) => Store.get(k, d), write = (k, v) => Store.set(k, v);
+  const state = () => read("rb-sync", null) || {at: {}, out: {}, up: []};   // at: "kind|key" -> ms; out: waiting to send
+  let timer = 0, running = null, lastOk = 0, failed = false, firstDone;
+  const ready = new Promise(r => { firstDone = r; });
+
+  function mark(kind, key, value, at) {
+    const st = state(), k = kind + "|" + key;
+    at = Math.max(at || Date.now(), (st.at[k] || 0) + 1);
+    st.at[k] = at;
+    st.out[k] = {kind, key, value: value === undefined ? null : value, at};
+    write("rb-sync", st);
+    soon(1500);
+  }
+  function upload(id) { const st = state(); if (!st.up.includes(id)) st.up.push(id); write("rb-sync", st); soon(1500); }
+  function soon(ms) { clearTimeout(timer); timer = setTimeout(run, ms); }
+
+  // The first time this device syncs, everything it already has goes up, so nothing kept before is lost.
+  function seed(st) {
+    for (const [kind, key] of Object.entries(SHELF))
+      for (const [path, v] of Object.entries(read(key, {})))
+        st.out[kind + "|" + path] = {kind, key: path, value: v, at: (v && v.at) || 1};
+    for (const r of read("rb-recent", [])) st.out["recent|" + r.path] = {kind: "recent", key: r.path, value: r, at: r.at || 1};
+    for (const o of Object.values(st.out)) st.at[o.kind + "|" + o.key] = o.at;
+    st.seeded = true;
+  }
+  async function seedPhotos(st) {
+    if (typeof Mine === "undefined" || !Mine.ok || st.photosSeeded) return;
+    for (const r of await Mine.all()) {
+      const m = {...r}; delete m.blob;
+      const k = "photos|" + r.id, at = r.changed || r.at || 1;
+      st.out[k] = {kind: "photos", key: r.id, value: m, at}; st.at[k] = at;
+      if (!st.up.includes(r.id)) st.up.push(r.id);
+    }
+    st.photosSeeded = true;
+  }
+
+  async function apply(kind, key, value) {
+    if (SHELF[kind]) {
+      const all = read(SHELF[kind], {});
+      if (value == null) delete all[key]; else all[key] = value;
+      write(SHELF[kind], all);
+    } else if (kind === "recent") {
+      const list = read("rb-recent", []).filter(r => r.path !== key);
+      if (value) list.push(value);
+      write("rb-recent", list.sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 12));
+    } else if (kind === "photos") {
+      await Mine.fromBench(key, value);
+    }
+  }
+  const asDataUrl = blob => new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(blob); });
+
+  async function once() {
+    let st = state();
+    if (!st.seeded) seed(st);
+    await seedPhotos(st);
+    write("rb-sync", st);
+    // 1. what the workbench computer has that's newer than here
+    const bench = await api("/api/bench");
+    st = state();
+    let changed = false;
+    for (const kind of KINDS) {
+      if (kind === "photos" && !(typeof Mine !== "undefined" && Mine.ok)) continue;    // this page can't keep photos; the next one will
+      for (const [key, it] of Object.entries(bench[kind] || {})) {
+        const k = kind + "|" + key;
+        if ((st.at[k] || 0) >= it.at) continue;
+        await apply(kind, key, it.value);
+        st.at[k] = it.at; delete st.out[k]; changed = true;
+      }
+    }
+    write("rb-sync", st);
+    // 2. what changed here, newest first in case the connection drops
+    const out = Object.values(st.out).sort((a, b) => b.at - a.at);
+    for (let i = 0; i < out.length; i += 100) {
+      const batch = out.slice(i, i + 100);
+      await post("/api/bench", {items: batch});
+      const now = state();
+      for (const o of batch) { const k = o.kind + "|" + o.key; if (now.out[k] && now.out[k].at === o.at) delete now.out[k]; }
+      write("rb-sync", now);
+    }
+    // 3. photos taken here that the workbench computer doesn't have yet
+    if (typeof Mine !== "undefined" && Mine.ok) {
+      for (const id of [...state().up]) {
+        const blob = await Mine.blobOf(id);
+        if (blob) await post("/api/bench-photo", {id, image: await asDataUrl(blob)});
+        const now = state(); now.up = now.up.filter(x => x !== id); write("rb-sync", now);
+      }
+    }
+    lastOk = Date.now(); failed = false;
+    if (changed) window.dispatchEvent(new CustomEvent("rb-synced"));
+  }
+  function run() {
+    clearTimeout(timer);
+    if (!running) running = once().catch(() => { failed = true; }).finally(() => { running = null; firstDone(); soon(60000); });
+    return running;
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) run(); });
+  window.addEventListener("online", () => run());
+  setTimeout(run, 50);
+  return {mark, upload, run,
+          ready: (ms = 2500) => Promise.race([ready, new Promise(r => setTimeout(r, ms))]),
+          waiting: () => Object.keys(state().out).length + state().up.length,
+          status: () => ({lastOk, failed, waiting: Object.keys(state().out).length + state().up.length})};
 })();
 
 // Colour group for a difficulty, for the little coloured pill.
@@ -122,3 +242,24 @@ function ago(ms) {
   const d = Math.round(s / 86400);
   return d === 1 ? "yesterday" : d + " days ago";
 }
+
+// Shrinks a phone photo (often 5 MB or more) to a JPEG no bigger than `max` pixels on its long side.
+// -> a data URL, or a Blob when asBlob is true.
+function shrinkPhoto(file, max, asBlob) {
+  max = max || 1600;
+  return new Promise((done, fail) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      if (!asBlob) return done(c.toDataURL("image/jpeg", 0.88));
+      c.toBlob(b => b ? done({blob: b, w: c.width, h: c.height}) : fail(new Error("Couldn't save that photo.")), "image/jpeg", 0.86);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); fail(new Error("That file isn't a photo this browser can open.")); };
+    img.src = url;
+  });
+}
+function toast(text) { const t = document.createElement("div"); t.className = "toast"; t.textContent = text; document.body.appendChild(t); setTimeout(() => t.remove(), 2300); }

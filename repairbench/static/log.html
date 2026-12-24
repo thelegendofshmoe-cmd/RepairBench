@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="/static/manifest.webmanifest"><link rel="icon" href="/static/icon-192.png"><meta name="theme-color" content="#0f172a">
+<title>Repair log - RepairBench</title><link rel="stylesheet" href="/static/style.css"></head>
+<body>
+<header class="top">
+  <a class="iconbtn" id="back" href="/" title="Back to search" aria-label="Back to search"></a>
+  <span class="title on">Repair log</span>
+  <nav></nav></header>
+<main>
+  <p class="muted" id="lead">Every repair you've worked on, with your notes and your own photos. It's kept on the workbench computer, so your phone, laptop and tower all show the same log.</p>
+  <div class="logfilter quick" id="filters"></div>
+  <div id="log"><div class="skeleton" style="height:160px"></div></div>
+  <p class="small muted" id="syncstate"></p>
+</main>
+<script src="/static/common.js"></script>
+<script src="/static/offline.js"></script>
+<script src="/static/mine.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+$("back").innerHTML = ICON("back");
+const FILTERS = [["all", "Everything"], ["going", "Still going"], ["done", "Finished"], ["photos", "With photos"], ["notes", "With notes"]];
+let filter = "all", shots = [];
+
+// One entry per guide you've touched: what's done, your notes, your photos, and when you last worked on it.
+function entries() {
+  const by = {};
+  const add = (r, at) => { if (!r || !r.path) return null; const e = by[r.path] || (by[r.path] = {path: r.path, title: r.title, image: r.image, steps: r.steps, at: 0}); if (r.title) e.title = e.title || r.title; e.at = Math.max(e.at, at || 0); return e; };
+  for (const p of Object.values(Store.get("rb-progress", {}))) { const e = add(p, p.at); if (e && p.done && p.done.length) { e.done = p.done.length; e.steps = p.steps; } }
+  for (const f of Store.finishedList()) { const e = add(f, f.at); e.finished = f.at; e.times = f.times || 1; }
+  for (const s of Store.saved()) { const e = add(s, 0); e.saved = true; }
+  for (const [path, text] of Object.entries(Store.get("rb-notes", {}))) { const e = by[path] || add({path, title: ""}, 0); e.note = text; }
+  for (const r of shots) { const e = by[r.path] || add({path: r.path, title: r.title, image: r.image}, 0); (e.shots = e.shots || []).push(r); e.at = Math.max(e.at, r.changed || r.at); }
+  return Object.values(by).filter(e => e.done || e.finished || e.note || e.shots).sort((a, b) => b.at - a.at);
+}
+function status(e) {
+  if (e.finished && (!e.done || e.done >= e.steps)) return '<span class="pill d-easy">' + ICON("trophy") + 'Finished ' + ago(e.finished) + (e.times > 1 ? " (" + e.times + " times)" : "") + '</span>';
+  if (e.done) return '<span class="pill">' + ICON("steps") + e.done + ' of ' + e.steps + ' steps done</span>';
+  return "";
+}
+function draw() {
+  const all = entries();
+  const pick = {all: () => true, going: e => e.done && e.done < e.steps && !(e.finished && e.done >= e.steps), done: e => !!e.finished,
+                photos: e => !!e.shots, notes: e => !!e.note}[filter];
+  const list = all.filter(pick);
+  $("filters").innerHTML = FILTERS.map(([k, t]) => '<a href="#" data-f="' + k + '"' + (k === filter ? ' class="on"' : "") + '>' + t + '</a>').join("");
+  $("filters").querySelectorAll("a").forEach(a => a.onclick = ev => { ev.preventDefault(); filter = a.dataset.f; draw(); });
+  if (!all.length) { $("log").innerHTML = '<div class="empty card">' + ICON("note") + '<p>Nothing here yet. Open a guide, mark a step done, write a note or add a photo, and it shows up here.</p><a class="btn" href="/">' + ICON("search") + 'Find a guide</a></div>'; return; }
+  if (!list.length) { $("log").innerHTML = '<p class="muted">Nothing matches that.</p>'; return; }
+  $("log").innerHTML = list.map(e => {
+    const img = e.image ? '<img src="' + zimUrl(e.image) + '" alt="">' : '<span class="noimg">' + ICON("tool") + '</span>';
+    const shotsHtml = e.shots ? '<div class="mstrip">' + e.shots.map(r => '<button type="button" class="mshot" data-id="' + esc(r.id) + '" aria-label="Your photo, ' + (r.step ? "step " + r.step : "before you start") + '">' +
+      '<span class="mframe"><img src="' + Mine.src(r) + '" alt="">' + Mine.pinsHtml(r) + '</span><span class="mstep">' + (r.step ? "Step " + r.step : "Before") + '</span></button>').join("") + '</div>' : "";
+    return '<article class="card logentry"><a class="lhead" href="/guide?path=' + encodeURIComponent(e.path) + '">' + img + '<span><b>' + esc(e.title || e.path) + '</b>' +
+      '<span class="small muted">' + (e.at ? "Last worked on " + ago(e.at) : "") + '</span></span></a>' +
+      '<div class="chips">' + status(e) + (e.saved ? '<span class="pill">' + ICON("star") + 'Saved</span>' : "") + '</div>' +
+      (e.note ? '<p class="lnote">' + esc(e.note) + '</p>' : "") + shotsHtml + '</article>';
+  }).join("");
+  $("log").querySelectorAll(".mshot").forEach(b => b.onclick = () => {
+    const r = shots.find(x => x.id === b.dataset.id);
+    if (r) Mine.open(r, (r.title || "") + (r.step ? " - step " + r.step : " - before you start"), load);
+  });
+}
+function syncLine() {
+  const st = Sync.status();
+  $("syncstate").textContent = st.failed ? "Can't reach the workbench computer right now. " + (st.waiting ? "Your changes here go over once it's back." : "")
+    : st.lastOk ? "Up to date with the workbench computer." + (st.waiting ? " Sending " + st.waiting + " changes..." : "") : "";
+}
+async function load() { try { shots = await Mine.all(); } catch (e) { shots = []; } draw(); syncLine(); }
+window.addEventListener("rb-synced", load);
+setInterval(syncLine, 5000);
+Sync.ready().then(load);
+</script>
+</body></html>
