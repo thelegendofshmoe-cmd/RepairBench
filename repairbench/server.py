@@ -57,11 +57,13 @@ def from_this_computer(client_ip, headers):
 PHOTO_ROUTES = ("/api/photo-look", "/api/photo-result")
 
 TOOLBAR = (
-    '<div style="position:sticky;top:0;z-index:99999;background:#1f2937;color:#fff;font:15px system-ui,sans-serif;'
-    'padding:8px 12px;display:flex;gap:16px;align-items:center">'
-    '<a href="/" style="color:#fff;font-weight:600;text-decoration:none">&#8592; RepairBench search</a>{extra}'
-    '<span style="margin-left:auto;opacity:.75;font-size:13px">From iFixit, CC BY-NC-SA</span></div>'
+    '<div style="position:sticky;top:0;z-index:99999;background:#0f172a;color:#e5e7eb;font:600 15px system-ui,sans-serif;'
+    'padding:8px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;box-shadow:0 2px 10px rgba(0,0,0,.2)">'
+    '<a href="/" style="color:#fff;text-decoration:none;padding:8px 12px;border-radius:10px;background:rgba(255,255,255,.08)">'
+    '&#8592; RepairBench search</a>{extra}'
+    '<span style="margin-left:auto;opacity:.7;font-weight:400;font-size:12.5px">From iFixit, CC BY-NC-SA</span></div>'
 )
+_BAR_LINK = 'style="color:#fff;text-decoration:none;padding:8px 12px;border-radius:10px;background:rgba(255,255,255,.08)"'
 
 
 class App:
@@ -260,8 +262,8 @@ def make_handler(app):
             if "html" in mime:
                 extra = ""
                 if guide_parse.is_guide_path(real):
-                    extra = (f'<a href="/guide?path={urllib.parse.quote(real)}" style="color:#fff">Step view</a>'
-                             f'<a href="{guide_parse.ifixit_url(real)}" target="_blank" rel="noopener" style="color:#fff">On iFixit</a>')
+                    extra = (f'<a href="/guide?path={urllib.parse.quote(real)}" {_BAR_LINK}>Step view</a>'
+                             f'<a href="{guide_parse.ifixit_url(real)}" target="_blank" rel="noopener" {_BAR_LINK}>On iFixit</a>')
                 html = content.decode("utf-8", "replace")
                 bar = TOOLBAR.format(extra=extra)
                 i = html.lower().find("<body")

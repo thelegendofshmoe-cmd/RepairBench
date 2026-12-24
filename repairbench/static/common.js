@@ -2,7 +2,9 @@
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function zimUrl(path) { return "/zim/" + path.split("/").map(encodeURIComponent).join("/"); }
 async function api(url, opts) {
-  const r = await fetch(url, opts);
+  let r;
+  try { r = await fetch(url, opts); }
+  catch (e) { throw new Error("Can't reach RepairBench on the workbench computer. Check that it's on, and that Tailscale is connected if you're away from home."); }
   let data = {};
   try { data = await r.json(); } catch (e) {}
   if (!r.ok) throw new Error(data.error || ("Error " + r.status));
@@ -12,3 +14,111 @@ function post(url, body) {
   return api(url, { method: "POST", headers: { "Content-Type": "application/json", "X-RepairBench": "1" }, body: JSON.stringify(body || {}) });
 }
 function gb(bytes) { return (bytes / 1e9).toFixed(1) + " GB"; }
+
+// Small line icons (24 x 24, drawn with the text colour).
+const ICON = (() => {
+  const p = {
+    logo: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3.6 17.2a1.6 1.6 0 0 0 2.2 2.2l5.7-5.7a4 4 0 0 0 5.2-5.4l-2.5 2.5-2.1-.4-.4-2.1z"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+    camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+    star: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
+    gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+    kid: '<circle cx="12" cy="7" r="3.2"/><path d="M6 21v-5a6 6 0 0 1 12 0v5"/>',
+    back: '<path d="M15 5l-7 7 7 7"/>',
+    more: '<circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    list: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
+    clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    gauge: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/>',
+    steps: '<path d="M4 19h5v-5h5V9h5V4"/>',
+    tool: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3.6 17.2a1.6 1.6 0 0 0 2.2 2.2l5.7-5.7a4 4 0 0 0 5.2-5.4l-2.5 2.5-2.1-.4-.4-2.1z"/>',
+    part: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
+    alert: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>',
+    info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>',
+    note: '<path d="M5 4h10l4 4v12H5z"/><path d="M14 4v5h5M8 13h8M8 17h5"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
+    text: '<path d="M4 19l5-14 5 14M5.8 14h6.4"/><path d="M15 19l3-8 3 8M15.9 16.5h4.2"/>',
+    link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+    page: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>',
+    history: '<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3 4v4h4M12 8v4l3 2"/>',
+    play: '<path d="M8 5l11 7-11 7z"/>',
+    trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7"/>',
+    x: '<path d="M6 6l12 12M18 6L6 18"/>',
+    device: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M11 18h2"/>',
+  };
+  const fill = {play: true};
+  return (name, cls) => '<svg class="ico i-' + name + (cls ? " " + cls : "") + '" viewBox="0 0 24 24" aria-hidden="true"' +
+    (fill[name] ? ' data-fill="1"' : "") + '>' + (p[name] || "") + '</svg>';
+})();
+
+// What this device remembers: guides in progress, saved guides, recently opened ones, checklists and notes.
+// It stays in this browser (the phone and the workbench computer each keep their own).
+const Store = (() => {
+  const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
+  const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  const card = g => ({path: g.path, title: g.title, image: g.image || null, kind: g.kind || "", difficulty: g.difficulty || "",
+                      time_required: g.time_required || "", steps: Array.isArray(g.steps) ? g.steps.length : (g.steps || 0)});
+  const sortNew = obj => Object.values(obj).sort((a, b) => (b.at || 0) - (a.at || 0));
+  return {
+    progress: path => read("rb-progress", {})[path] || null,
+    setProgress(g, step, done) {
+      const all = read("rb-progress", {});
+      all[g.path] = {...card(g), step, done, at: Date.now()};
+      write("rb-progress", all);
+    },
+    clearProgress(path) { const all = read("rb-progress", {}); delete all[path]; write("rb-progress", all); },
+    inProgress: () => sortNew(read("rb-progress", {})).filter(p => p.done && p.done.length && p.done.length < p.steps),
+    isSaved: path => !!read("rb-saved", {})[path],
+    toggleSaved(g) {
+      const all = read("rb-saved", {});
+      if (all[g.path]) delete all[g.path]; else all[g.path] = {...card(g), at: Date.now()};
+      write("rb-saved", all);
+      return !!all[g.path];
+    },
+    saved: () => sortNew(read("rb-saved", {})),
+    addRecent(g) {
+      const list = read("rb-recent", []).filter(r => r.path !== g.path);
+      list.unshift({...card(g), at: Date.now()});
+      write("rb-recent", list.slice(0, 12));
+    },
+    recent: () => read("rb-recent", []),
+    clearRecent: () => write("rb-recent", []),
+    finished(g) {
+      const all = read("rb-finished", {});
+      all[g.path] = {...card(g), at: Date.now(), times: ((all[g.path] || {}).times || 0) + 1};
+      write("rb-finished", all);
+    },
+    finishedList: () => sortNew(read("rb-finished", {})),
+    checks: path => read("rb-checks", {})[path] || {tools: [], parts: []},
+    setChecks(path, c) { const all = read("rb-checks", {}); all[path] = c; write("rb-checks", all); },
+    note: path => read("rb-notes", {})[path] || "",
+    setNote(path, text) { const all = read("rb-notes", {}); if (text) all[path] = text; else delete all[path]; write("rb-notes", all); },
+    get: read, set: write,
+  };
+})();
+
+// Colour group for a difficulty, for the little coloured pill.
+function diffClass(d) {
+  d = (d || "").toLowerCase();
+  if (!d) return "";
+  if (d.includes("difficult") || d.includes("hard")) return "d-hard";
+  if (d.includes("moderate")) return "d-mid";
+  return "d-easy";
+}
+function metaPills(r) {
+  const out = [];
+  if (r.kind === "teardown") out.push('<span class="pill p-tear">Teardown</span>');
+  if (r.difficulty) out.push('<span class="pill ' + diffClass(r.difficulty) + '">' + ICON("gauge") + esc(r.difficulty) + '</span>');
+  if (r.time_required) out.push('<span class="pill">' + ICON("clock") + esc(r.time_required) + '</span>');
+  const n = Array.isArray(r.steps) ? r.steps.length : r.steps;
+  if (n) out.push('<span class="pill">' + ICON("steps") + n + ' step' + (n === 1 ? "" : "s") + '</span>');
+  return out.join("");
+}
+function ago(ms) {
+  const s = (Date.now() - ms) / 1000;
+  if (s < 90) return "just now";
+  if (s < 3600) return Math.round(s / 60) + " min ago";
+  if (s < 86400) return Math.round(s / 3600) + " h ago";
+  const d = Math.round(s / 86400);
+  return d === 1 ? "yesterday" : d + " days ago";
+}

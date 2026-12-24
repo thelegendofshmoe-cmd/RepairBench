@@ -1,32 +1,32 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="manifest" href="/static/manifest.webmanifest"><link rel="icon" href="/static/icon-192.png"><meta name="theme-color" content="#1d4ed8">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="/static/manifest.webmanifest"><link rel="icon" href="/static/icon-192.png"><meta name="theme-color" content="#0f172a">
 <title>Setup - RepairBench</title><link rel="stylesheet" href="/static/style.css"></head>
 <body>
-<header class="top"><a class="brand" href="/">RepairBench</a><nav><a href="/">Search</a></nav></header>
-<main>
+<header class="top"><a class="brand" href="/"><span class="mark"><span data-ico="logo"></span></span><span class="label">RepairBench</span></a><nav><a class="iconbtn" href="/"><span data-ico="search"></span><span class="label">Search</span></a></nav></header>
+<main class="setup">
   <h1>Setup</h1>
   <div id="msg"></div>
-  <section class="card" style="margin-bottom:16px">
-    <h2 style="margin-top:0">Guides file</h2>
+  <section class="card">
+    <h2><span data-ico="page"></span>Guides file</h2>
     <div id="file" class="muted">Checking...</div>
     <div id="dl" style="margin-top:12px"></div>
   </section>
-  <section class="card" style="margin-bottom:16px">
-    <h2 style="margin-top:0">Let other computers search</h2>
+  <section class="card">
+    <h2><span data-ico="link"></span>Let other computers search</h2>
     <p>Turn this on so Buddy, your laptop or your phone can look up guides here, at home or over Tailscale. Restart RepairBench after changing it. Windows may ask once whether to allow it on your network: pick Private networks. Tailscale's network counts as private, so that covers it too.</p>
-    <label style="font-size:20px"><input type="checkbox" id="share" style="width:22px;height:22px"> Share with other computers at home</label>
+    <label class="switch"><input type="checkbox" id="share"> Share with other computers at home</label>
     <p id="addr" class="muted small"></p>
     <p id="photolink" class="muted small"></p>
   </section>
-  <section class="card" style="margin-bottom:16px">
-    <h2 style="margin-top:0">Use it on your phone</h2>
+  <section class="card">
+    <h2><span data-ico="device"></span>Use it on your phone</h2>
     <p>Turn on <b>Share with other computers at home</b> above and restart RepairBench. Then, on the phone, open the address below in Chrome, tap the <b>&#8942;</b> menu, then <b>Add to Home screen</b>. Use the home address on the home Wi-Fi, or the Tailscale address anywhere Tailscale is on. This computer has to be on and running RepairBench.</p>
-    <p id="phoneaddr" style="font-size:22px;font-weight:600"></p>
+    <p id="phoneaddr" class="addr"></p>
     <p class="small muted">Away from home: Kiwix's Android app can open this same guides file on the phone. See "On your phone" in RepairBench's README.</p>
   </section>
-  <section class="card" style="margin-bottom:16px">
-    <h2 style="margin-top:0">Updates for RepairBench</h2>
+  <section class="card">
+    <h2><span data-ico="history"></span>Updates for RepairBench</h2>
     <div id="upd" class="muted">Checking...</div>
     <div id="updbtns" style="margin-top:12px"></div>
     <details id="tokenbox" style="margin-top:12px">
@@ -36,11 +36,12 @@
       <p><button id="savetoken">Save token</button> <button class="quiet" id="droptoken">Remove token</button></p>
     </details>
   </section>
-  <section class="card" id="oldbox" hidden><h2 style="margin-top:0">Older guides files</h2><div id="old"></div></section>
+  <section class="card" id="oldbox" hidden><h2><span data-ico="page"></span>Older guides files</h2><div id="old"></div></section>
 </main>
 <footer class="credit" id="credit"></footer>
 <script src="/static/common.js"></script>
 <script>
+document.querySelectorAll("[data-ico]").forEach(el => el.outerHTML = ICON(el.dataset.ico));
 let timer = null;
 function say(text, kind) { document.getElementById("msg").innerHTML = text ? '<div class="notice ' + (kind || "") + '">' + esc(text) + '</div>' : ""; }
 async function refresh() {
