@@ -25,6 +25,11 @@ const Voice = (() => {
     return "Step " + s.number + (total ? " of " + total : "") + ". " + lines.join(". ");
   }
 
+  // The same step while putting it back together (back.html): the words describe taking it apart, so say that first.
+  function backText(s) {
+    return "Undo step " + s.number + ". Do this in reverse. The step said: " + stepText(s).replace(/^Step \d+\. /, "");
+  }
+
   // Only short phrases count as commands, so a long sentence (or the step being read out) doesn't move you on.
   const WORDS = [
     ["stop", /\b(stop|quiet|be quiet|pause|shush|hush)\b/],
@@ -65,6 +70,6 @@ const Voice = (() => {
     onState("off");
   }
   document.addEventListener("visibilitychange", () => { if (!document.hidden) start(); else if (rec) { try { rec.abort(); } catch (e) {} } });
-  return {canSpeak, canListen, reading, setReading, handsWanted, say, quiet, stepText, listen, stopListening,
+  return {canSpeak, canListen, reading, setReading, handsWanted, say, quiet, stepText, backText, listen, stopListening,
           isListening: () => listening, _heard: heard};
 })();

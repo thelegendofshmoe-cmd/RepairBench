@@ -4,7 +4,7 @@
 <title>RepairBench</title><link rel="stylesheet" href="/static/style.css"></head>
 <body>
 <header class="top"><a class="brand" href="/"><span class="mark" id="logo"></span><span class="label">RepairBench</span></a>
-  <nav><a class="iconbtn" href="/log" id="loglink" title="Repair log"></a><button class="iconbtn" id="kidtoggle" aria-pressed="false" title="Kid mode"></button><a class="iconbtn" href="/setup" id="setuplink" title="Setup"></a></nav></header>
+  <nav><a class="iconbtn" href="/parts" id="partslink" title="Parts to buy"></a><a class="iconbtn" href="/log" id="loglink" title="Repair log"></a><button class="iconbtn" id="kidtoggle" aria-pressed="false" title="Kid mode"></button><a class="iconbtn" href="/setup" id="setuplink" title="Setup"></a></nav></header>
 <main>
   <div id="notice"></div>
   <section class="hero" id="hero"><h1>What are you fixing?</h1><p>Search the offline iFixit guides by device, part or job.</p></section>
@@ -27,6 +27,7 @@ document.getElementById("logo").innerHTML = ICON("logo");
 document.getElementById("searchico").outerHTML = ICON("search");
 document.getElementById("photobtn").innerHTML = ICON("camera");
 document.getElementById("setuplink").innerHTML = ICON("gear") + '<span class="label">Setup</span>';
+document.getElementById("partslink").innerHTML = ICON("cart") + '<span class="label">Parts to buy</span>';
 document.getElementById("loglink").innerHTML = ICON("note") + '<span class="label">Repair log</span>';
 const kidToggle = document.getElementById("kidtoggle");
 const kidLabel = () => {
@@ -40,27 +41,36 @@ kidLabel();
 const QUICK = ["PS5 stick drift", "iPhone battery", "Joy-Con drift", "MacBook Air battery", "laptop fan", "ribbon cable", "screen replacement", "charging port"];
 
 // -- the home screen: what you were doing, what you saved, what you opened lately --
-function tile(r, foot) {
+let own = Store.get("rb-own", []);          // your own guides, as they were last time, until the workbench computer answers
+async function loadOwn() { try { own = (await api("/api/own")).guides; Store.set("rb-own", own); renderHome(); } catch (e) {} }
+function tile(r, foot, to) {
   const bg = r.image ? ' style="background-image:url(&quot;' + esc(zimUrl(r.image)) + '&quot;)"' : "";
-  return '<a class="card tile" href="/guide?path=' + encodeURIComponent(r.path) + '"><div class="thumb"' + bg + '>' + (r.image ? "" : ICON("tool")) + '</div>' +
+  return '<a class="card tile" href="' + (to || "/guide") + '?path=' + encodeURIComponent(r.path) + '"><div class="thumb"' + bg + '>' + (r.image ? "" : ICON("tool")) + '</div>' +
     '<div class="tbody"><h3>' + esc(r.title) + '</h3>' + foot + '</div></a>';
 }
-function shelf(icon, title, items, footFn, extra) {
+function shelf(icon, title, items, footFn, extra, to) {
   if (!items.length) return "";
   return '<section class="section"><div class="section-head"><h2>' + ICON(icon) + esc(title) + '</h2>' + (extra || "") + '</div>' +
-    '<div class="shelf">' + items.map(r => tile(r, footFn(r))).join("") + '</div></section>';
+    '<div class="shelf">' + items.map(r => tile(r, footFn(r), to)).join("") + '</div></section>';
 }
 function renderHome() {
   if (q.value.trim()) { home.innerHTML = ""; return; }
-  const going = Store.inProgress(), saved = Store.saved(), seen = new Set([...going, ...saved].map(r => r.path));
+  const going = Store.inProgress(), back = Store.goingBack(), saved = Store.saved(), seen = new Set([...going, ...back, ...saved, ...own].map(r => r.path));
   const recent = Store.recent().filter(r => !seen.has(r.path)).slice(0, 8), done = Store.finishedList().slice(0, 8);
   let html = '<div class="quick">' + QUICK.map(t => '<a href="/?q=' + encodeURIComponent(t) + '" data-q="' + esc(t) + '">' + esc(t) + '</a>').join("") + '</div>';
   html += shelf("play", "Keep going", going, r => {
     const pct = Math.round(100 * r.done.length / Math.max(1, r.steps));
     return '<div class="meter"><div style="width:' + pct + '%"></div></div><span class="small muted">' + r.done.length + ' of ' + r.steps + ' steps done &middot; ' + ago(r.at) + '</span>';
   });
+  html += shelf("undo", "Putting it back together", back, r => {
+    const n = r.back.of.length, at = Math.min(n, r.back.at || 0);
+    return '<div class="meter"><div style="width:' + Math.round(100 * at / Math.max(1, n)) + '%"></div></div><span class="small muted">' + at + ' of ' + n + ' steps undone &middot; ' + ago(r.at) + '</span>';
+  }, "", "/back");
   html += shelf("star", "Saved guides", saved, r => '<div class="chips">' + metaPills(r) +
     (Offline.has(r.path) ? '<span class="pill p-off">' + ICON("offline") + 'No signal OK</span>' : "") + '</div>');
+  const write = '<a class="more" href="/write">New guide</a>';
+  html += own.length ? shelf("edit", "My guides", own, r => '<div class="chips">' + metaPills({...r, kind: ""}) + '</div>', write)
+    : '<section class="section"><a class="card writecard" href="/write">' + ICON("edit") + '<span><b>Write your own guide</b><span class="small muted">For a repair iFixit doesn&#8217;t cover, with your photos. It shows up in search with the rest.</span></span></a></section>';
   html += shelf("history", "Opened lately", recent, r => '<span class="small muted">' + ago(r.at) + '</span>',
     '<button class="more" id="clearrecent">Clear</button>');
   html += shelf("trophy", "Finished", done, r => '<span class="small muted">' + ICON("check") + ' Finished ' + ago(r.at) + (r.times > 1 ? " (" + r.times + " times)" : "") + '</span>');
@@ -72,7 +82,7 @@ function renderHome() {
 
 window.addEventListener("rb-synced", () => { if (!q.value.trim()) renderHome(); });
 async function boot() {
-  renderHome();
+  renderHome(); loadOwn();
   if (window.matchMedia("(min-width: 900px)").matches) q.focus();     // ready to type at the bench; a phone keeps its keyboard down
   const start = new URLSearchParams(location.search).get("q");
   if (start) { q.value = start; renderHome(); run(start); }
@@ -91,6 +101,9 @@ async function boot() {
   if (!s.libzim_installed) n.innerHTML = '<div class="notice bad">' + ICON("alert") + '<span>The libzim package is missing. Close this window and run start_repairbench.bat again.</span></div>';
   else if (!s.ready) n.innerHTML = '<div class="notice warn">' + ICON("info") + '<span>No guides yet. <a href="/setup">Open Setup</a> to download the iFixit guides file (about 4 GB).</span></div>';
   else if (s.update.newer_available) n.innerHTML = '<div class="notice">' + ICON("info") + '<span>A newer guides file (' + esc(s.update.newest) + ') is out. <a href="/setup">Get it on Setup</a>.</span></div>';
+  const b = s.backup || {};
+  if (b.error && Date.now() / 1000 - b.last > 3 * 86400) n.innerHTML += '<div class="notice warn">' + ICON("shield") + '<span>Your notes and photos haven&#8217;t been backed up ' +
+    (b.last ? "since " + new Date(b.last * 1000).toLocaleDateString() : "yet") + '. ' + esc(b.error) + ' <a href="/setup#backups">See Backups on Setup</a>.</span></div>';
   document.getElementById("photobtn").hidden = !s.photo || !s.photo.linked || !s.ready;
   if (s.ready && s.file && s.file.articles) document.querySelector("#hero p").textContent =
     "Search " + s.file.articles.toLocaleString() + " offline iFixit pages by device, part or job.";
@@ -100,7 +113,8 @@ async function boot() {
 let last = [], filter = "all";
 const FILTERS = [
   ["all", "All", r => true],
-  ["guide", "Guides", r => r.kind === "guide"],
+  ["own", "My guides", r => r.kind === "own"],
+  ["guide", "iFixit guides", r => r.kind === "guide"],
   ["teardown", "Teardowns", r => r.kind === "teardown"],
   ["easy", "Easy", r => diffClass(r.difficulty) === "d-easy"],
   ["mid", "Moderate", r => diffClass(r.difficulty) === "d-mid"],
@@ -141,7 +155,7 @@ async function run(text) {
   try {
     const d = await api("/api/search?q=" + encodeURIComponent(text) + "&limit=30");
     last = d.results;
-    if (!d.results.length) { out.innerHTML = '<div class="empty">' + ICON("search") + '<p>No guides matched "' + esc(text) + '".<br>Try the device name, or fewer words.</p></div>'; return; }
+    if (!d.results.length) { out.innerHTML = '<div class="empty">' + ICON("search") + '<p>No guides matched "' + esc(text) + '".<br>Try the device name, or fewer words.</p><a class="btn quiet" href="/write?title=' + encodeURIComponent(text) + '">' + ICON("edit") + 'Write your own guide</a></div>'; return; }
     showResults(d.results);
   } catch (e) { out.innerHTML = '<div class="notice bad">' + ICON("alert") + '<span>' + esc(e.message) + '</span></div>'; }
 }

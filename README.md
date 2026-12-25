@@ -39,6 +39,21 @@ On Linux or macOS, run `./start_repairbench.sh` instead.
   start"). On a phone it opens the camera. Tap your photo to open it full screen, then tap where each screw came out:
   a numbered pin drops there, and you can write what it was ("6.5 mm Phillips, black"). The small copy under the step
   shows the pins, so putting it back together is easy.
+- **Put it back together:** once you've taken something apart, this goes through the guide's steps in reverse, last one
+  first. Each step shows your own photos big, with every screw pin and what you wrote on it, and you tick a pin off as
+  its screw goes back in. The guide's cautions stay on top. The step's own words still describe taking it apart, and
+  the page says so. If you stopped partway, it can undo just the steps you did. It ends with a last check, which counts
+  the pins you haven't ticked. It's on the guide's overview, at the end of the guide and in the options, and the home
+  screen keeps your place.
+- **Your own guides:** press **Write your own guide** on the home screen for a repair iFixit doesn't cover: a title,
+  difficulty, tools, parts, and steps with photos and warnings. What you type is kept on that device until you save.
+  Your guides come up in search with the rest, marked **My guide**, and everything else works on them too: progress,
+  photos and pins, kid mode, reading out loud, Ask Buddy. **Edit this guide** is in the guide's options. If you move
+  steps around, your progress and photos move with them.
+- **Parts to buy** (the cart at the top of the home screen): one list of the parts you still need for every guide
+  you're partway through. Two guides that need the same part share one line. Tick a part when you have it, there or in
+  its guide, and share or copy the list to take to the store. To plan ahead, press **Add parts to my list** in a guide
+  you haven't started.
 - **Ask Buddy:** when Buddy is linked (see the Photo button below), the overview and every step have **Ask Buddy**.
   Type a question, or tap one of the suggestions, and Buddy answers on the workbench computer with that step's text in
   front of him. He waits his turn behind anything else he's doing. He can be wrong, so go by the guide when they differ.
@@ -58,6 +73,23 @@ On Linux or macOS, run `./start_repairbench.sh` instead.
   same thing changed in two places, the newest change wins. Any device that can open RepairBench can change these,
   the same as it can use the Photo button; settings still change only on the workbench computer.
 - **Original page** opens the guide as iFixit laid it out, including device pages with all their guides.
+
+## Backups
+
+Every night at 3, RepairBench copies your progress, notes, photos, repair log and own guides. If the computer was off
+or asleep then, it does it a few minutes after it's back. A night when nothing changed makes no new copy. It keeps the
+newest 14 copies, and one for each of the last 6 months. The guides file isn't copied, since it can be downloaded again.
+
+**Copies start out in `data/backups`, on the same drive as the originals.** That helps when something gets deleted or
+changed by mistake, but not when the drive dies. On Setup, under **Backups**, pick a folder on another drive or a USB
+stick, or one that OneDrive or a similar app copies to the cloud. Two drive letters can still be two parts of one disk.
+If a backup doesn't work, like when that drive isn't plugged in, the home screen says so and RepairBench tries again
+every hour.
+
+**To put a copy back,** open Setup on the workbench computer and press **Put back** next to it. Your things go back to how
+they were then, anything you added since stays, and what's there now is copied first, so you can undo it. Your other
+devices pick it up the next time they open RepairBench. On a new computer, install RepairBench, pick the same backup
+folder on Setup, and the copies in it show up there.
 
 ## Newer guides
 
@@ -85,7 +117,7 @@ Python on private networks.
 | Call | What it gives |
 | --- | --- |
 | `GET /api/status` | whether a guides file is loaded, its date and size |
-| `GET /api/search?q=ps5+controller&limit=5` | matching guides: title, path, difficulty, time, step count |
+| `GET /api/search?q=ps5+controller&limit=5` | matching guides, yours first: title, path, difficulty, time, step count |
 | `GET /api/guide?path=<path>` | one guide as JSON: tools, parts, and each step's text and photos |
 | `GET /api/guide?path=<path>&format=text` | the same guide as plain text, for an assistant to read |
 

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="/static/manifest.webmanifest"><link rel="icon" href="/static/icon-192.png"><meta name="theme-color" content="#0f172a">
+<title>Parts to buy - RepairBench</title><link rel="stylesheet" href="/static/style.css"></head>
+<body>
+<header class="top">
+  <a class="iconbtn" href="/" id="back" title="Back to search" aria-label="Back to search"></a>
+  <span class="title on">Parts to buy</span>
+  <nav><button class="iconbtn" id="share" title="Share or copy the list" hidden></button></nav></header>
+<main>
+  <p class="muted">What you still need for the guides you&#8217;re working on. Tick a part when you have it, here or in its guide.</p>
+  <div id="list"><div class="skeleton" style="height:180px"></div></div>
+</main>
+<script src="/static/common.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+$("back").innerHTML = ICON("back"); $("share").innerHTML = ICON("copy") + '<span class="label">Share</span>';
+let info = Store.get("rb-parts", {}), failed = false, showGot = false;       // path -> {title, parts}, kept so the list shows with no signal
+
+// Every guide in progress or being put back together, and any you added before starting, less those you took off.
+function guides() {
+  const checks = Store.get("rb-checks", {}), out = new Map();
+  for (const p of [...Store.inProgress(), ...Store.goingBack()]) if ((checks[p.path] || {}).want !== false) out.set(p.path, p.title);
+  for (const [path, c] of Object.entries(checks)) if (c && c.want === true && !out.has(path)) out.set(path, (info[path] || {}).title || "");
+  return [...out.keys()];
+}
+async function load() {
+  const todo = guides(); let next = 0; failed = false;
+  async function worker() {
+    while (next < todo.length) {
+      const path = todo[next++];
+      try { const g = await api("/api/guide?path=" + encodeURIComponent(path)); info[path] = {title: g.title, parts: g.parts}; }
+      catch (e) { if (!info[path]) failed = true; }
+    }
+  }
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  Object.keys(info).forEach(p => { if (!todo.includes(p)) delete info[p]; });
+  Store.set("rb-parts", info);
+  draw();
+}
+// The same part in two guides is one line. -> [{name, uses: [{path, j}], got}]
+function parts() {
+  const by = new Map();
+  for (const path of guides()) for (const [j, name] of ((info[path] || {}).parts || []).entries()) {
+    const key = name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    if (!by.has(key)) by.set(key, {name, uses: []});
+    by.get(key).uses.push({path, j, got: (Store.checks(path).parts || []).includes(j)});
+  }
+  return [...by.values()].map(p => ({...p, got: p.uses.every(u => u.got)}));
+}
+function row(p, k) {
+  const names = [...new Set(p.uses.map(u => u.path))].map(x => '<a href="/guide?path=' + encodeURIComponent(x) + '">' + esc(info[x].title) + '</a>').join(", ");
+  return '<li class="prow"><label><input type="checkbox" data-k="' + k + '"' + (p.got ? " checked" : "") + '><span>' + esc(p.name) + '</span></label><p class="small muted">For ' + names + '</p></li>';
+}
+function draw() {
+  const every = parts(), need = every.filter(p => !p.got), got = every.filter(p => p.got), gs = guides(), none = gs.filter(p => info[p] && !info[p].parts.length);
+  let html = failed ? '<div class="notice warn">' + ICON("offline") + '<span>Some guides couldn&#8217;t be read just now, so parts may be missing here.</span></div>' : "";
+  if (!gs.length || (!every.length && !failed)) html += '<div class="empty card">' + ICON("cart") + '<p>' + (gs.length ? "The guides you&#8217;re working on don&#8217;t list any parts to buy." : "Nothing to buy yet. Start a guide that needs parts, or press Add parts to my list in one, and they show up here.") + '</p><a class="btn" href="/">' + ICON("search") + 'Find a guide</a></div>';
+  if (need.length) html += '<section class="card"><h2 class="ph2">' + ICON("cart") + need.length + ' to buy</h2><ul class="checklist plist">' + need.map(p => row(p, every.indexOf(p))).join("") + '</ul></section>';
+  else if (every.length) html += '<div class="card finale"><div class="big">' + ICON("check") + '</div><h2>You have every part</h2></div>';
+  if (got.length) html += '<details class="card gotbox"' + (showGot ? " open" : "") + '><summary>Got it: ' + got.length + '</summary><ul class="checklist plist">' + got.map(p => row(p, every.indexOf(p))).join("") + '</ul></details>';
+  if (none.length && every.length) html += '<p class="small muted">No parts listed in ' + none.map(p => esc(info[p].title)).join(", ") + '.</p>';
+  $("list").innerHTML = html;
+  $("share").hidden = !need.length;
+  $("share").onclick = async () => {
+    const said = await shareText("Parts to buy", "Parts to buy\n" + need.map(p => "- " + p.name + " (for " + [...new Set(p.uses.map(u => info[u.path].title))].join(", ") + ")").join("\n"));
+    if (said) toast(said);
+  };
+  const box = document.querySelector(".gotbox"); if (box) box.ontoggle = () => { showGot = box.open; };
+  $("list").querySelectorAll("[data-k]").forEach(b => b.onchange = () => {
+    for (const u of every[+b.dataset.k].uses) {
+      const c = Store.checks(u.path), have = new Set(c.parts || []);
+      b.checked ? have.add(u.j) : have.delete(u.j);
+      Store.setChecks(u.path, {...c, tools: c.tools || [], parts: [...have].sort((x, y) => x - y)});
+    }
+    toast(b.checked ? "Got it" : "Back on the list"); draw();
+  });
+}
+window.addEventListener("rb-synced", load);
+Sync.ready().then(load);
+</script>
+</body></html>

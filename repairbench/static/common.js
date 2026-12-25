@@ -53,6 +53,14 @@ const ICON = (() => {
     download: '<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/>',
     trash: '<path d="M4.5 7h15M10 7V4.5h4V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
+    cart: '<path d="M3 4h2.5l2 11h10l2-8H6.3"/><circle cx="9" cy="19.5" r="1.4"/><circle cx="16.5" cy="19.5" r="1.4"/>',
+    undo: '<path d="M8.5 5L4 9.5 8.5 14"/><path d="M4 9.5h10a5.5 5.5 0 0 1 0 11h-3"/>',
+    edit: '<path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.8z"/><path d="M14.5 6l3.5 3.5"/>',
+    copy: '<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 5.5V5a1.5 1.5 0 0 0-1.5-1.5H5A1.5 1.5 0 0 0 3.5 5v9A1.5 1.5 0 0 0 5 15.5h.5"/>',
+    up: '<path d="M6 14.5l6-6 6 6"/>',
+    down: '<path d="M6 9.5l6 6 6-6"/>',
+    shield: '<path d="M12 3l7.5 3v5.5c0 4.5-3 8-7.5 9.5-4.5-1.5-7.5-5-7.5-9.5V6z"/><path d="M8.8 12l2.3 2.3 4.1-4.4"/>',
+    folder: '<path d="M3.5 6.5A1.5 1.5 0 0 1 5 5h4l2 2.5h8A1.5 1.5 0 0 1 20.5 9v9a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z"/>',
     device: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M11 18h2"/>',
   };
   const fill = {play: true};
@@ -77,9 +85,19 @@ const Store = (() => {
   };
   return {
     progress: path => read("rb-progress", {})[path] || null,
-    setProgress(g, step, done) { shelf("progress", "rb-progress", g.path, {...card(g), step, done, at: Date.now()}); },
+    setProgress(g, step, done) {
+      const back = (read("rb-progress", {})[g.path] || {}).back;
+      shelf("progress", "rb-progress", g.path, {...card(g), step, done, at: Date.now(), ...(back ? {back} : {})});
+    },
+    // Putting it back together (back.html): {of: the steps to undo, last first, at: how many are undone, in: pins ticked}
+    setBack(g, back) {
+      const was = read("rb-progress", {})[g.path] || {step: -1, done: []}, now = {...card(g), step: was.step, done: was.done || [], at: Date.now()};
+      if (back) now.back = back;
+      shelf("progress", "rb-progress", g.path, now);
+    },
+    goingBack: () => sortNew(read("rb-progress", {})).filter(p => p.back && Array.isArray(p.back.of)),
     clearProgress(path) { shelf("progress", "rb-progress", path, null); },
-    inProgress: () => sortNew(read("rb-progress", {})).filter(p => p.done && p.done.length && p.done.length < p.steps),
+    inProgress: () => sortNew(read("rb-progress", {})).filter(p => p.done && p.done.length && p.done.length < p.steps && !p.back),
     isSaved: path => !!read("rb-saved", {})[path],
     toggleSaved(g) {
       const on = !read("rb-saved", {})[g.path];
@@ -101,6 +119,11 @@ const Store = (() => {
     finishedList: () => sortNew(read("rb-finished", {})),
     checks: path => read("rb-checks", {})[path] || {tools: [], parts: []},
     setChecks(path, c) { shelf("checks", "rb-checks", path, c); },
+    // A guide of yours was deleted: off every shelf. Its notes, finished marks and photos stay in the repair log.
+    forget(path) {
+      for (const [kind, key] of [["progress", "rb-progress"], ["saved", "rb-saved"], ["checks", "rb-checks"]]) if (read(key, {})[path]) shelf(kind, key, path, null);
+      if (read("rb-recent", []).some(r => r.path === path)) { write("rb-recent", read("rb-recent", []).filter(r => r.path !== path)); Sync.mark("recent", path, null); }
+    },
     note: path => read("rb-notes", {})[path] || "",
     setNote(path, text) { shelf("notes", "rb-notes", path, text || null); },
     get: read, set: write,
@@ -217,6 +240,23 @@ const Sync = (() => {
           status: () => ({lastOk, failed, waiting: Object.keys(state().out).length + state().up.length})};
 })();
 
+// The phone's or computer's own share sheet for some text, or a copy of it. -> what happened, for a toast.
+async function shareText(title, text) {
+  if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+    try { await navigator.share({title, text}); return ""; }
+    catch (e) { if (e.name === "AbortError") return ""; }
+  }
+  try { await navigator.clipboard.writeText(text); return "Copied"; }
+  catch (e) {                              // plain http pages have no clipboard to write to: the old way still works
+    const t = document.createElement("textarea");
+    t.value = text; t.style.position = "fixed"; t.style.opacity = "0";
+    document.body.appendChild(t); t.select();
+    let ok = false; try { ok = document.execCommand("copy"); } catch (e2) {}
+    t.remove();
+    return ok ? "Copied" : "Couldn't copy it in this browser";
+  }
+}
+
 // Colour group for a difficulty, for the little coloured pill.
 function diffClass(d) {
   d = (d || "").toLowerCase();
@@ -227,6 +267,7 @@ function diffClass(d) {
 }
 function metaPills(r) {
   const out = [];
+  if (r.kind === "own") out.push('<span class="pill p-own">' + ICON("edit") + 'My guide</span>');
   if (r.kind === "teardown") out.push('<span class="pill p-tear">Teardown</span>');
   if (r.difficulty) out.push('<span class="pill ' + diffClass(r.difficulty) + '">' + ICON("gauge") + esc(r.difficulty) + '</span>');
   if (r.time_required) out.push('<span class="pill">' + ICON("clock") + esc(r.time_required) + '</span>');

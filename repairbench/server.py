@@ -3,14 +3,19 @@
 Open http://localhost:8765 on the workbench computer. Pages:
   /          search
   /guide     one guide, step by step, big photos
-  /setup     the offline file: download, newer-file check, sharing with other computers
+  /back      putting it back together: the guide in reverse, with your own photos and screw pins
+  /write     writing a guide of your own, or changing one
+  /parts     the parts you still need, from every guide you're working on
+  /log       your repair log
+  /setup     the offline file: download, newer-file check, sharing with other computers, backups
 
 Read-only API (other computers can use it once "share on network" is on, e.g. Buddy):
   GET /api/status
   GET /api/search?q=ps5+controller&limit=5
   GET /api/guide?path=Guide/...&format=json|text
   POST /api/photo-look, /api/photo-result   the Photo button: Buddy says what a part is (photo.py), from any computer
-Changes (download, settings, deleting an old file, Buddy's link) are only accepted from this computer.
+  GET /api/own                              the guides you wrote yourself (own.py); any device can write them
+Changes (download, settings, backups, deleting an old file, Buddy's link) are only accepted from this computer.
 """
 import glob
 import json
@@ -25,7 +30,7 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import __version__, bench, download, guide_parse, kid, photo, updater as app_updater
+from . import __version__, backup, bench, download, guide_parse, kid, own, photo, updater as app_updater
 from .library import HAVE_LIBZIM, Library
 from .settings import Settings
 
@@ -56,6 +61,10 @@ def from_this_computer(client_ip, headers):
     return host in _LOCAL_HOSTS
 PHOTO_ROUTES = ("/api/photo-look", "/api/photo-result", "/api/ask-buddy", "/api/ask-result")
 BENCH_ROUTES = ("/api/bench", "/api/bench-photo")        # your progress, notes and photos, from any of your devices
+OWN_ROUTES = ("/api/own", "/api/own-delete")             # and the guides you write yourself
+PAGES = {"/": "index.html", "/index.html": "index.html", "/guide": "guide.html", "/back": "back.html", "/write": "write.html",
+         "/parts": "parts.html", "/log": "log.html", "/setup": "setup.html",
+         "/sw.js": "sw.js"}              # from the top, so it can keep the pages for offline (see sw.js)
 
 TOOLBAR = (
     '<div style="position:sticky;top:0;z-index:99999;background:#0f172a;color:#e5e7eb;font:600 15px system-ui,sans-serif;'
@@ -77,12 +86,19 @@ class App:
         self.settings = Settings(data_dir)
         self.buddy = photo.Buddy(self.settings)     # the Photo button: Buddy says what a part is (photo.py)
         self.bench = bench.Bench(data_dir)           # progress, notes and photos every device shares (bench.py)
+        self.own = own.OwnGuides(data_dir, self.bench)      # guides you wrote yourself (own.py)
+        self.backups = backup.Backups(data_dir, self.settings, self.bench, self.own)    # the nightly copy of both
         self.listing_url = listing_url
         self.downloader = download.Downloader(data_dir)
         self.library = None
         self.load_error = ""
         self._open_lock = threading.Lock()
         self.open_file(self.settings["file"] or self._newest_local())
+
+    @property
+    def guides(self):
+        """Your own guides and the offline file's, searched and read as one."""
+        return own.AllGuides(self.own, self.library)
 
     # -- the offline file --
     def _local_files(self):
@@ -159,7 +175,7 @@ class App:
                 "lan_address": lan_address(), "tailscale_address": tailscale_address(),
                 "app_update": self.updater.status(),
                 "older_files": [{"name": f, "size_bytes": os.path.getsize(os.path.join(self.data_dir, f))} for f in older],
-                "photo": {"linked": self.buddy.linked()},
+                "photo": {"linked": self.buddy.linked()}, "backup": self.backups.status(),
                 "credit": CREDIT}
 
     def delete_old(self, name):
@@ -217,53 +233,59 @@ def make_handler(app):
             url = urllib.parse.urlsplit(self.path)
             q = urllib.parse.parse_qs(url.query)
             route = url.path
-            if route in ("/", "/index.html"):
-                return self._static("index.html")
-            if route == "/guide":
-                return self._static("guide.html")
-            if route == "/setup":
-                return self._static("setup.html")
-            if route == "/log":
-                return self._static("log.html")
-            if route == "/sw.js":                  # from the top, so it can keep the pages for offline (see sw.js)
-                return self._static("sw.js")
+            if route in PAGES:
+                return self._static(PAGES[route])
             if route.startswith("/static/"):
                 return self._static(os.path.basename(route))
             if route == "/api/bench":
                 return self._send(200, app.bench.everything(), extra={"Cache-Control": "no-store"})
             if route == "/api/bench-photo":
-                pid = (urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("id") or [""])[0]
-                jpg = app.bench.photo(pid)
-                if jpg is None:
-                    return self._send(404, {"error": "That photo isn't on the workbench computer."})
-                return self._send(200, jpg, "image/jpeg", {"Cache-Control": "private, max-age=31536000, immutable"})
+                return self._picture((q.get("id") or [""])[0])
+            local = from_this_computer(self.client_address[0], self.headers)
             if route == "/api/status":
-                return self._send(200, {**app.status(), "this_computer": from_this_computer(self.client_address[0], self.headers)})
+                return self._send(200, {**app.status(), "this_computer": local})
+            if route == "/api/own":
+                return self._send(200, {"guides": app.own.cards()}, extra={"Cache-Control": "no-store"})
+            if route == "/api/backup":
+                got = {**app.backups.status(private=local), "copies": [{k: c[k] for k in ("name", "made", "counts", "why")} for c in app.backups.copies()]}
+                if local:
+                    got["places"] = app.backups.places()
+                return self._send(200, got, extra={"Cache-Control": "no-store"})
             if route == "/api/search":
-                lib = self._need_library()
-                if lib is None:
-                    return
                 limit = max(1, min(50, int((q.get("limit") or ["20"])[0] or 20)))
                 query = (q.get("q") or [""])[0]
-                return self._send(200, {"query": query, "results": lib.search(query, limit), "credit": CREDIT})
-            if route == "/api/guide":
-                lib = self._need_library()
-                if lib is None:
+                results = app.guides.search(query, limit)
+                if not results and self._need_library() is None:
                     return
+                return self._send(200, {"query": query, "results": results, "credit": CREDIT})
+            if route == "/api/guide":
                 path = (q.get("path") or [""])[0]
+                mine = own.is_own(path)
+                if not mine and self._need_library() is None:
+                    return
                 try:
-                    g = lib.guide(path)
+                    g = app.guides.guide(path)
                 except KeyError:
-                    return self._send(404, {"error": "That guide isn't in the offline file."})
+                    return self._send(404, {"error": "That guide of yours isn't here any more. It may have been deleted on another device."
+                                            if mine else "That guide isn't in the offline file."})
+                credit = own.CREDIT if mine else CREDIT
                 if (q.get("format") or ["json"])[0] == "text":
                     return self._send(200, {"path": g["path"], "title": g["title"], "ifixit_url": g["ifixit_url"],
-                                            "text": guide_parse.guide_as_text(g), "credit": CREDIT})
-                return self._send(200, {**g, "kid": kid.annotate(g), "credit": CREDIT})
+                                            "text": guide_parse.guide_as_text(g), "credit": credit})
+                return self._send(200, {**g, "kid": kid.annotate(g), "credit": credit}, extra={"Cache-Control": "no-store"} if mine else None)
             if route.startswith("/zim/"):
                 return self._zim(urllib.parse.unquote(route[len("/zim/"):]))
             self._send(404, {"error": "not found"})
 
+        def _picture(self, pid):
+            jpg = app.bench.photo(pid)
+            if jpg is None:
+                return self._send(404, {"error": "That photo isn't on the workbench computer."})
+            return self._send(200, jpg, "image/jpeg", {"Cache-Control": "private, max-age=31536000, immutable"})
+
         def _zim(self, path):
+            if path.startswith(own.PHOTO_PREFIX):       # a photo in one of your own guides
+                return self._picture(own.photo_id(path))
             lib = self._need_library()
             if lib is None:
                 return
@@ -297,6 +319,8 @@ def make_handler(app):
                 return self._photo(route)
             if route in BENCH_ROUTES:               # your own progress and notes, from any device; never settings
                 return self._bench(route)
+            if route in OWN_ROUTES:
+                return self._own(route)
             if not local:
                 return self._send(403, {"error": "Changes can only be made on the workbench computer."})
             length = int(self.headers.get("Content-Length") or 0)
@@ -329,6 +353,13 @@ def make_handler(app):
                 if route == "/api/restart":
                     app.restart()
                     return self._send(200, {"ok": True})
+                if route == "/api/backup/now":
+                    return self._send(200, {"made": app.backups.make()})
+                if route == "/api/backup/folder":
+                    app.backups.set_folder(body.get("path"))
+                    return self._send(200, {"made": app.backups.make()})
+                if route == "/api/backup/restore":
+                    return self._send(200, app.backups.restore(body.get("name")))
                 if route == "/api/delete-old":
                     app.delete_old(str(body.get("name", "")))
                     return self._send(200, {"ok": True})
@@ -350,10 +381,10 @@ def make_handler(app):
                 if route == "/api/photo-look":
                     return self._send(200, app.buddy.look(body.get("image")))
                 if route == "/api/ask-buddy":
-                    return self._send(200, app.buddy.ask(body.get("question"), body.get("path"), body.get("step"), app.library))
+                    return self._send(200, app.buddy.ask(body.get("question"), body.get("path"), body.get("step"), app.guides))
                 if route == "/api/ask-result":
                     return self._send(200, app.buddy.answer(body.get("id")))
-                return self._send(200, {**app.buddy.result(body.get("id"), app.library), "credit": CREDIT})
+                return self._send(200, {**app.buddy.result(body.get("id"), app.guides), "credit": CREDIT})
             except photo.PhotoError as e:
                 return self._send(502, {"error": str(e)})
             except ValueError:
@@ -375,6 +406,28 @@ def make_handler(app):
                 return self._send(200, {"kept": app.bench.save_photo(body.get("id"), body.get("image"))})
             except (bench.BenchError, ValueError) as e:
                 return self._send(400, {"error": str(e) or "bad request"})
+            except OSError:
+                return self._send(500, {"error": "The workbench computer couldn't save that. Is its disk full?"})
+
+        def _own(self, route):
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = -1
+            if not 0 <= length <= own.MAX_BODY:
+                return self._send(413, {"error": "That guide is too long to keep."})
+            try:
+                body = json.loads(self.rfile.read(length) or b"{}")
+                if not isinstance(body, dict):
+                    raise own.OwnError("bad request")
+                if route == "/api/own-delete":
+                    app.own.delete(body.get("path"))
+                    return self._send(200, {"ok": True})
+                return self._send(200, app.own.save(body.get("guide"), body.get("path") or "", body.get("was") or 0))
+            except own.Changed as e:
+                return self._send(409, {"error": str(e), "changed": True})
+            except ValueError as e:
+                return self._send(400, {"error": str(e) if isinstance(e, own.OwnError) else "bad request"})
             except OSError:
                 return self._send(500, {"error": "The workbench computer couldn't save that. Is its disk full?"})
 
@@ -474,6 +527,7 @@ def serve(data_dir, open_browser=True, port=None):
     app.restart = restart
     threading.Thread(target=app.check_for_update, daemon=True).start()   # guides file: at most once a month
     threading.Thread(target=app.updater.loop, daemon=True).start()       # RepairBench's own code, from GitHub
+    threading.Thread(target=app.backups.loop, daemon=True).start()       # your notes, photos and guides, every night
     url = f"http://localhost:{port}/" + ("" if app.library else "setup")
     if port != wanted:
         print(f"Port {wanted} isn't available on this computer, so RepairBench is using port {port} instead.")

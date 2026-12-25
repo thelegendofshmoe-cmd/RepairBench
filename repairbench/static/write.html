@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="/static/manifest.webmanifest"><link rel="icon" href="/static/icon-192.png"><meta name="theme-color" content="#0f172a">
+<title>Write a guide - RepairBench</title><link rel="stylesheet" href="/static/style.css"></head>
+<body class="writepage">
+<header class="top">
+  <a class="iconbtn" id="back" href="/" title="Back" aria-label="Back"></a>
+  <span class="title on" id="toptitle">Write your own guide</span>
+  <nav><button class="iconbtn" id="del" title="Delete this guide" aria-label="Delete this guide" hidden></button></nav></header>
+<main id="main"><div class="skeleton" style="height:260px"></div></main>
+<div class="stepbar savebar" id="bar" hidden><span class="small muted" id="state"></span><button id="save">Save guide</button></div>
+<script src="/static/common.js"></script>
+<script src="/static/offline.js"></script>
+<script src="/static/mine.js"></script>
+<script>
+// Writing a guide of your own. It has the same shape as an iFixit one (own.py), so everything else works on it.
+// What you've typed is kept in this browser as you go, so a call, a flat battery or a lost signal doesn't lose it.
+const params = new URLSearchParams(location.search), path = params.get("path") || "", DRAFT = "rb-draft|" + path;
+const main = document.getElementById("main"), $ = id => document.getElementById(id);
+const LEVELS = ["", "Very easy", "Easy", "Moderate", "Difficult", "Very difficult"];
+let d = null, was = 0, first = null, dirty = false, uploading = 0, timer = 0;
+$("back").innerHTML = ICON("back"); $("del").innerHTML = ICON("trash");
+$("back").href = path ? "/guide?path=" + encodeURIComponent(path) : "/";
+
+const blank = () => ({title: params.get("title") || "", difficulty: "", time_required: "", introduction: "", conclusion: "", image: "", tools: "", parts: "", steps: [{text: "", careful: "", images: [], from: 0}]});
+// a guide <-> what the boxes hold: one box of points per step, and one of warnings
+function toDraft(g) {
+  const pick = (s, fn) => s.lines.filter(fn).map(ln => (ln.level ? "- " : "") + ln.text).join("\n");
+  return {title: g.title, difficulty: g.difficulty, time_required: g.time_required, introduction: g.introduction, conclusion: g.conclusion, image: g.image && g.image !== (g.steps.flatMap(s => s.images)[0] || "") ? g.image : "",
+    tools: g.tools.join("\n"), parts: g.parts.join("\n"),
+    steps: g.steps.map(s => ({text: pick(s, ln => ln.kind !== "caution"), careful: pick(s, ln => ln.kind === "caution"), images: [...s.images], from: s.number}))};
+}
+const rows = t => t.split("\n").map(x => x.trim()).filter(Boolean);
+const lines = (t, kind) => rows(t).map(x => ({text: x.replace(/^[-*\u2022]\s+/, ""), level: /^[-*\u2022]\s+/.test(x) ? 1 : 0, kind}));
+const used = s => !!(s.text.trim() || s.careful.trim() || s.images.length);
+function toGuide(x) {
+  return {title: x.title, difficulty: x.difficulty, time_required: x.time_required, introduction: x.introduction, conclusion: x.conclusion, image: x.image,
+    tools: rows(x.tools), parts: rows(x.parts), steps: x.steps.filter(used).map(s => ({lines: [...lines(s.careful, "caution"), ...lines(s.text, "")], images: s.images}))};
+}
+
+const field = (id, label, value, ph, tag, extra) => '<label class="fld"><span>' + label + '</span>' + (tag === "area"
+  ? '<textarea data-f="' + id + '" placeholder="' + ph + '" ' + (extra || "") + '>' + esc(value) + '</textarea>'
+  : '<input type="text" data-f="' + id + '" value="' + esc(value) + '" placeholder="' + ph + '" ' + (extra || "") + '>') + '</label>';
+function photosHtml(list, where) {
+  return '<div class="mstrip">' + list.map((p, k) => '<span class="wshot"><img src="' + zimUrl(p) + '" alt="Photo ' + (k + 1) + '"><button type="button" class="wx" data-rmphoto="' + where + ':' + k + '" aria-label="Take photo ' + (k + 1) + ' off">' + ICON("x") + '</button></span>').join("") +
+    (where === "cover" && list.length ? "" : '<label class="addshot">' + ICON("camera") + '<span>' + (where === "cover" ? "Cover photo" : "Add photo") + '</span><input type="file" accept="image/*" data-photo="' + where + '"' + (where === "cover" ? "" : " multiple") + ' hidden></label>') + '</div>';
+}
+function draw() {
+  main.innerHTML = '<section class="card wcard">' + field("title", "What does this guide fix?", d.title, "e.g. Swap the garage remote's battery", "", 'maxlength="160" enterkeyhint="next"') +
+    '<div class="wtwo"><label class="fld"><span>How hard is it?</span><select data-f="difficulty">' + LEVELS.map(l => '<option value="' + l + '"' + (l === d.difficulty ? " selected" : "") + '>' + (l || "Not said") + '</option>').join("") + '</select></label>' +
+    field("time_required", "How long?", d.time_required, "e.g. 20 minutes", "", 'maxlength="60"') + '</div>' +
+    field("introduction", "What to know before starting", d.introduction, "What goes wrong, how to tell, anything to switch off first", "area", 'rows="3"') +
+    '<div class="fld"><span>Cover photo <em>(if you don&#8217;t add one, the first step photo is used)</em></span>' + photosHtml(d.image ? [d.image] : [], "cover") + '</div>' +
+    '<div class="wtwo">' + field("tools", "Tools <em>(one on each line)</em>", d.tools, "Phillips #2 screwdriver", "area", 'rows="4"') + field("parts", "Parts <em>(one on each line)</em>", d.parts, "CR2032 battery", "area", 'rows="4"') + '</div></section>' +
+    d.steps.map((s, i) => '<section class="card wstep" data-i="' + i + '"><div class="shead"><span class="num">' + (i + 1) + '</span><h2>Step ' + (i + 1) + '</h2><span class="wmove">' +
+      '<button type="button" class="iconbtn" data-up="' + i + '" aria-label="Move step ' + (i + 1) + ' up"' + (i ? "" : " disabled") + '>' + ICON("up") + '</button>' +
+      '<button type="button" class="iconbtn" data-down="' + i + '" aria-label="Move step ' + (i + 1) + ' down"' + (i < d.steps.length - 1 ? "" : " disabled") + '>' + ICON("down") + '</button>' +
+      '<button type="button" class="iconbtn" data-rm="' + i + '" aria-label="Delete step ' + (i + 1) + '">' + ICON("trash") + '</button></span></div>' + photosHtml(s.images, String(i)) +
+      '<label class="fld"><span>What to do <em>(each new line becomes its own point)</em></span><textarea data-s="text" rows="4" placeholder="Take out the two screws at the bottom of the cover.">' + esc(s.text) + '</textarea></label>' +
+      '<label class="fld careful"><span>' + ICON("alert") + 'Careful! <em>(optional, shown in red)</em></span><textarea data-s="careful" rows="1" placeholder="Unplug it from the wall first.">' + esc(s.careful) + '</textarea></label></section>').join("") +
+    '<button type="button" class="quiet wadd" id="addstep">' + ICON("plus") + 'Add a step</button>' +
+    '<section class="card wcard">' + field("conclusion", "How to finish <em>(optional)</em>", d.conclusion, "How to test it, what to do with the old part", "area", 'rows="2"') + '</section>';
+  main.querySelectorAll("textarea").forEach(grow);
+  $("save").disabled = uploading > 0;
+}
+function grow(t) { t.style.height = "auto"; t.style.height = Math.max(t.scrollHeight + 3, 48) + "px"; }
+function changed() { dirty = true; state("Kept on this device. Not saved to the workbench computer yet."); clearTimeout(timer); timer = setTimeout(() => Store.set(DRAFT, {d, was, first}), 400); }
+function state(t) { $("state").textContent = t; }
+
+main.addEventListener("input", e => {
+  const el = e.target;
+  if (el.dataset.f) d[el.dataset.f] = el.value;
+  else if (el.dataset.s) d.steps[+el.closest(".wstep").dataset.i][el.dataset.s] = el.value;
+  else return;
+  if (el.tagName === "TEXTAREA") grow(el);
+  changed();
+});
+main.addEventListener("change", async e => {
+  const el = e.target; if (!el.dataset.photo) return;
+  const files = [...el.files], to = el.dataset.photo === "cover" ? null : d.steps[+el.dataset.photo];
+  el.value = ""; if (!files.length) return;
+  uploading++; $("save").disabled = true; state("Sending " + (files.length === 1 ? "the photo" : files.length + " photos") + " to the workbench computer...");
+  try {
+    for (const f of files) {
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      await post("/api/bench-photo", {id, image: await shrinkPhoto(f, 1800)});
+      if (to) to.images.push("Own-photo/" + id); else d.image = "Own-photo/" + id;
+    }
+  } catch (err) { toast(err.message); }
+  uploading--; changed(); draw();
+});
+main.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const move = (i, to) => { const [s] = d.steps.splice(i, 1); d.steps.splice(to, 0, s); changed(); draw(); main.querySelectorAll(".wstep")[to].scrollIntoView({behavior: "smooth", block: "center"}); };
+  if (b.id === "addstep") { d.steps.push({text: "", careful: "", images: [], from: 0}); changed(); draw(); const all = main.querySelectorAll(".wstep"); all[all.length - 1].scrollIntoView({behavior: "smooth", block: "start"}); }
+  else if (b.dataset.up) move(+b.dataset.up, +b.dataset.up - 1);
+  else if (b.dataset.down) move(+b.dataset.down, +b.dataset.down + 1);
+  else if (b.dataset.rm) { const s = d.steps[+b.dataset.rm]; if (used(s) && !confirm("Delete step " + (+b.dataset.rm + 1) + "?")) return; d.steps.splice(+b.dataset.rm, 1); if (!d.steps.length) d.steps.push({text: "", careful: "", images: [], from: 0}); changed(); draw(); }
+  else if (b.dataset.rmphoto) { const [w, k] = b.dataset.rmphoto.split(":"); if (w === "cover") d.image = ""; else d.steps[+w].images.splice(+k, 1); changed(); draw(); }
+});
+
+// Steps that moved take your progress and your own photos with them.
+async function carryOver(before, g, froms) {
+  const to = {}; froms.forEach((f, i) => { if (f) to[f] = i + 1; });            // old step number -> new one
+  const moved = before.steps.some((s, i) => to[i + 1] !== i + 1);
+  const map = list => (list || []).map(i => (to[i + 1] || 0) - 1).filter(i => i >= 0);
+  const p = Store.progress(g.path);
+  if (p) {
+    if (p.back && p.back.of) Store.setBack(g, {...p.back, of: map(p.back.of).sort((a, b) => b - a), at: Math.min(p.back.at || 0, map(p.back.of).length)});
+    Store.setProgress(g, p.step >= 0 ? Math.max(-1, (to[p.step + 1] || 0) - 1) : -1, map(p.done).sort((a, b) => a - b));
+  }
+  const c = Store.checks(g.path), keep = kind => (c[kind] || []).map(j => g[kind].indexOf(before[kind][j])).filter(j => j >= 0);
+  if ((c.tools || []).length || (c.parts || []).length) Store.setChecks(g.path, {...c, tools: keep("tools"), parts: keep("parts")});
+  if (!moved || !Mine.ok) return;
+  for (const r of await Mine.forGuide(g.path)) if (r.step && (to[r.step] || 0) !== r.step) { r.step = to[r.step] || 0; await Mine.put(r); }
+}
+
+async function save(over) {
+  const guide = toGuide(d), froms = d.steps.filter(used).map(s => s.from);
+  if (!guide.title.trim()) { toast("Give the guide a title first"); const t = main.querySelector('[data-f="title"]'); t.focus(); t.scrollIntoView({block: "center"}); return; }
+  if (!guide.steps.length && !confirm("This guide has no steps yet. Save it anyway?")) return;
+  $("save").disabled = true; state("Saving...");
+  try {
+    if (over) was = (await api("/api/guide?path=" + encodeURIComponent(path))).changed;
+    const r = await fetch("/api/own", {method: "POST", headers: {"Content-Type": "application/json", "X-RepairBench": "1"}, body: JSON.stringify({guide, path, was})})
+      .catch(() => { throw new Error("Can't reach the workbench computer. What you wrote is kept on this device, so try again when it's back."); });
+    const g = await r.json().catch(() => ({}));
+    if (r.status === 409 && g.changed) {
+      $("save").disabled = false;
+      if (confirm(g.error + " Save yours over it?")) return save(true);
+      return state("Not saved: it was changed on another device.");
+    }
+    if (!r.ok) throw new Error(g.error || "Error " + r.status);
+    clearTimeout(timer); dirty = false; localStorage.removeItem(DRAFT);
+    if (first) await carryOver(first, g, froms).catch(() => {});
+    location.replace("/guide?path=" + encodeURIComponent(g.path));
+  } catch (e) { $("save").disabled = false; state("Not saved yet."); toast(e.message); }
+}
+$("save").onclick = () => save();
+$("del").onclick = async () => {
+  if (!confirm("Delete this guide for good? Your notes and photos from working on it stay in the repair log.")) return;
+  try {
+    await post("/api/own-delete", {path});
+    localStorage.removeItem(DRAFT); clearTimeout(timer); dirty = false;
+    Store.forget(path); await Offline.drop(path).catch(() => {});
+    location.replace("/");
+  } catch (e) { toast(e.message); }
+};
+document.addEventListener("visibilitychange", () => { if (document.hidden && dirty) Store.set(DRAFT, {d, was, first}); });
+window.addEventListener("pagehide", () => { if (dirty) Store.set(DRAFT, {d, was, first}); });
+
+(async () => {
+  try {
+    const kept = Store.get(DRAFT, null);
+    if (path && !kept) { first = await api("/api/guide?path=" + encodeURIComponent(path)); d = toDraft(first); was = first.changed; if (!d.steps.length) d.steps = blank().steps; }
+    else if (kept) { d = kept.d; was = kept.was; first = kept.first; }
+    else d = blank();
+    document.title = (path ? "Edit guide" : "Write a guide") + " - RepairBench";
+    $("toptitle").textContent = path ? "Edit your guide" : "Write your own guide";
+    $("del").hidden = !path; $("bar").hidden = false;
+    draw();
+    if (kept) {
+      state("Picked up where you left off.");
+      main.insertAdjacentHTML("afterbegin", '<div class="notice" id="kept">' + ICON("history") + '<span>This is what you hadn&#8217;t saved yet. <button class="linkbtn" id="fresh">' + (path ? "Go back to the saved guide" : "Start with a blank one") + '</button></span></div>');
+      $("fresh").onclick = () => { if (!confirm("Throw away what you hadn't saved?")) return; dirty = false; clearTimeout(timer); localStorage.removeItem(DRAFT); location.reload(); };
+    } else state(path ? "" : "Photos you add come from your camera or gallery.");
+  } catch (e) { main.innerHTML = '<div class="notice bad">' + ICON("alert") + '<span>' + esc(e.message) + ' <a href="/">Back to search</a></span></div>'; }
+})();
+</script>
+</body></html>

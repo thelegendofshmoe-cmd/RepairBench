@@ -87,7 +87,7 @@ const Kid = (() => {
       (s.images.length > 1 ? '<div class="thumbs">' + s.images.map((p, j) => '<img src="' + zimUrl(p) + '" class="' + (j ? "" : "on") + '" alt="">').join("") + '</div>' : "")
       : "";
     const icons = h.actions.map(a => '<div class="k-icon k-act-' + a.id + '">' + (ICONS[a.id] || "") + '<span>' + esc(a.label) + '</span></div>').join("");
-    const careful = h.careful.length ? '<div class="k-careful"><strong>iFixit says be careful:</strong><ul>' +
+    const careful = h.careful.length ? '<div class="k-careful"><strong>' + (g.kind === "own" ? "Be careful:" : "iFixit says be careful:") + '</strong><ul>' +
       h.careful.map(t => '<li>' + esc(t) + '</li>').join("") + '</ul></div>' : "";
     const lines = s.lines.filter(ln => !["caution", "warning"].includes(ln.kind));
     const text = '<ul class="k-lines">' + lines.map(ln => '<li class="lv' + Math.min(ln.level || 0, 2) + ' ' + (ln.kind || "") + '">' +
@@ -124,7 +124,7 @@ const Kid = (() => {
       (k.screws_total ? '<p class="k-tip">' + SCREW + '<span>Check the screw cup: every screw should be back in.</span></p>' : "") +
       '<p class="k-count">Badges earned: ' + list.length + '</p>' +
       '<details><summary>See all badges</summary><ul>' + list.map(b => '<li>' + esc(b.title) + ' <span class="muted">' + esc(b.date) + '</span></li>').join("") +
-      '</ul></details><p class="k-big"><a class="btn" href="/">Find another fix</a> <button class="quiet" id="k-again">Start over</button></p></section>';
+      '</ul></details><p class="k-big"><a class="btn" href="/back?path=' + encodeURIComponent(g.path) + '">Put it back together</a> <a class="btn quiet" href="/">Find another fix</a> <button class="quiet" id="k-again">Start over</button></p></section>';
     document.getElementById("k-again").onclick = () => { lastPhoto = ""; go(-1); };
   }
 
@@ -171,5 +171,5 @@ const Kid = (() => {
     go(h > 0 ? h - 1 : -1);
   }
 
-  return {isOn, setOn, active, start, badges};
+  return {isOn, setOn, active, start, badges, card};
 })();

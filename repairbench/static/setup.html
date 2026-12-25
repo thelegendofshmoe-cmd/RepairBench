@@ -12,6 +12,13 @@
     <div id="file" class="muted">Checking...</div>
     <div id="dl" style="margin-top:12px"></div>
   </section>
+  <section class="card" id="backups">
+    <h2><span data-ico="shield"></span>Backups</h2>
+    <p>Every night RepairBench copies your progress, notes, photos, repair log and own guides. The guides file isn't copied, since it can be downloaded again.</p>
+    <div id="bstate" class="muted">Checking...</div>
+    <div id="bwhere"></div>
+    <div id="bcopies"></div>
+  </section>
   <section class="card">
     <h2><span data-ico="link"></span>Let other computers search</h2>
     <p>Turn this on so Buddy, your laptop or your phone can look up guides here, at home or over Tailscale. Restart RepairBench after changing it. Windows may ask once whether to allow it on your network: pick Private networks. Tailscale's network counts as private, so that covers it too.</p>
@@ -113,6 +120,53 @@ async function refresh() {
   clearTimeout(timer);
   if (d.status === "downloading" || d.status === "checking" || au.busy) timer = setTimeout(refresh, 1500);
 }
+// -- backups (backup.py) --
+const many = (n, one, more) => n + " " + (n === 1 ? one : more || one + "s");
+function inside(c) {
+  const out = [[c.going, "guide in progress", "guides in progress"], [c.finished, "finished repair"], [c.notes, "note"], [c.photos, "photo"], [c.own, "guide of yours", "guides of yours"]]
+    .filter(x => x[0]).map(x => many(...x));
+  return out.length ? out.join(", ") : "Checklists and saved guides";
+}
+async function backups() {
+  let b; try { b = await api("/api/backup"); } catch (e) { document.getElementById("bstate").textContent = e.message; return; }
+  const local = "folder" in b, when = t => new Date(t * 1000).toLocaleString([], {dateStyle: "medium", timeStyle: "short"}), $ = id => document.getElementById(id);
+  let st = b.error ? '<div class="notice bad">' + ICON("alert") + '<span>' + esc(b.error) + (b.last ? " The last one that worked was " + when(b.last) + "." : "") + '</span></div>'
+    : b.last ? '<p class="bok">' + ICON("check") + 'Last backup: ' + when(b.last) + '</p>' : '<p class="muted">The first backup runs tonight. You can make one now instead.</p>';
+  if (!b.found && !b.error) st += '<div class="notice bad">' + ICON("alert") + '<span>The backup folder isn&#8217;t there right now. Is its drive plugged in?</span></div>';
+  if (!b.chosen) st += '<div class="notice warn">' + ICON("alert") + '<span><b>Backups are on the same drive as the originals.</b> They help if something gets deleted or changed by mistake, but not if that drive dies. ' +
+    (local ? "Pick a folder on another drive below." : "Pick a folder on another drive, on the workbench computer's Setup.") + '</span></div>';
+  else if (b.same_drive && !b.cloud) st += '<div class="notice warn">' + ICON("alert") + '<span>That folder is on the same drive as the originals, so a dead drive would take both.</span></div>';
+  else if (b.cloud) st += '<p class="small muted">They go into a cloud folder. They\'re only off this computer once that app has finished syncing.</p>';
+  $("bstate").innerHTML = st; $("bstate").className = "";
+  if (!local) $("bwhere").innerHTML = '<p class="small muted">Backing up now, picking the folder and putting a copy back are done on the workbench computer.</p>';
+  else if (document.activeElement !== $("bpath")) {
+    $("bwhere").innerHTML = '<p class="small">Backups go to <b class="bpath">' + esc(b.folder) + '</b></p><p class="bbtns"><button id="bnow">' + ICON("shield") + 'Back up now</button></p>' +
+      '<details' + (b.chosen ? "" : " open") + '><summary>Use another folder</summary>' +
+      (b.places.length ? '<div class="quick places">' + b.places.map(p => '<a href="#" data-place="' + esc(p.path) + '">' + ICON("folder") + esc(p.label) + ' <span class="muted small">' + (p.cloud ? "copies to the cloud" : gb(p.free_bytes) + " free") + '</span></a>').join("") + '</div>'
+        : '<p class="small muted">RepairBench doesn&#8217;t see another drive right now. Plug in a USB drive and reload this page, or type a folder.</p>') +
+      '<div class="bpick2"><input type="text" id="bpath" spellcheck="false" autocomplete="off" placeholder="E:\\Backups" aria-label="Backup folder"><button class="quiet" id="buse">Use this folder</button></div>' +
+      '<p class="small muted">Two drive letters can still be two parts of one disk. A USB drive or another disk is safest.' + (b.chosen ? ' <button class="linkbtn" id="breset">Go back to the usual folder</button>' : "") + '</p></details>';
+    const act = async (fn, text) => { say("Working on it..."); try { say(text(await fn())); } catch (e) { say(e.message, "bad"); } backups(); window.scrollTo({top: 0, behavior: "smooth"}); };
+    $("bnow").onclick = () => act(() => post("/api/backup/now"), r => r.made ? "Backed up." : "There's nothing of yours to back up yet.");
+    const use = p => act(() => post("/api/backup/folder", {path: p}), r => (p ? "Backups go there from now on." : "Backups are back in the usual folder.") + (r.made ? " The first copy is in it." : ""));
+    $("buse").onclick = () => { const p = $("bpath").value.trim(); if (p) use(p); else $("bpath").focus(); };
+    if ($("breset")) $("breset").onclick = () => use("");
+    document.querySelectorAll("[data-place]").forEach(a => a.onclick = e => { e.preventDefault(); use(a.dataset.place); });
+  }
+  $("bcopies").innerHTML = b.copies.length ? '<details class="bcopies"' + (document.querySelector(".bcopies[open]") ? " open" : "") + '><summary>' + (b.copies.length === 1 ? "1 copy" : b.copies.length + " copies") + (local ? " you can put back" : " kept") + '</summary><ul>' +
+    b.copies.map(c => '<li><span><b>' + when(c.made) + '</b><span class="small muted">' + esc(inside(c.counts)) + (c.why ? " (made just before putting another copy back)" : "") + '</span></span>' +
+      (local ? '<button class="quiet" data-restore="' + esc(c.name) + '" data-when="' + esc(when(c.made)) + '">Put back</button>' : "") + '</li>').join("") + '</ul></details>' : "";
+  document.querySelectorAll("[data-restore]").forEach(x => x.onclick = async () => {
+    if (!confirm("Put back the copy from " + x.dataset.when + "?\n\nNotes, progress, photos and guides go back to how they were then. Anything you added since stays, and what's here now is copied first, so you can undo this.")) return;
+    say("Putting it back...");
+    try {
+      const r = await post("/api/backup/restore", {name: x.dataset.restore});
+      say((r.changed || r.photos ? "Put back: " + many(r.changed, "item") + " and " + many(r.photos, "photo") + ". Your other devices pick it up the next time they open RepairBench." : "Everything in that copy is already here, so nothing changed.") +
+        (r.missing ? " " + many(r.missing, "photo") + " couldn't be found in the backup folder." : ""));
+    } catch (e) { say(e.message, "bad"); }
+    backups(); window.scrollTo({top: 0, behavior: "smooth"});
+  });
+}
 document.getElementById("savetoken").onclick = async () => {
   const t = document.getElementById("token");
   if (!t.value.trim()) { say("Paste the token first.", "bad"); return; }
@@ -126,5 +180,6 @@ document.getElementById("droptoken").onclick = async () => {
   refresh();
 };
 refresh();
+backups().then(() => { if (location.hash === "#backups") document.getElementById("backups").scrollIntoView(); });
 </script>
 </body></html>
