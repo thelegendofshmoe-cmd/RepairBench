@@ -109,11 +109,11 @@ class OwnGuideTests(Base):
 
     def test_search(self):
         self.own.save(a_guide())
-        self.own.save(a_guide("Swap the gate remote battery", tools=[], parts=["CR2032"]))
+        self.own.save(a_guide("Swap the garage remote battery", tools=[], parts=["CR2032"]))
         titles = lambda q: [r["title"] for r in self.own.search(q)]             # noqa: E731
         self.assertEqual(titles("shed door"), ["Replace the shed door closer"])
         self.assertEqual(titles("door closers"), ["Replace the shed door closer"])
-        self.assertEqual(titles("cr2032"), ["Swap the gate remote battery"])
+        self.assertEqual(titles("cr2032"), ["Swap the garage remote battery"])
         self.assertEqual(titles("iphone battery"), [])                          # one word in common isn't a match
         self.assertEqual(titles("the"), [])
 

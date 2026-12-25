@@ -46,12 +46,12 @@ function photosHtml(list, where) {
     (where === "cover" && list.length ? "" : '<label class="addshot">' + ICON("camera") + '<span>' + (where === "cover" ? "Cover photo" : "Add photo") + '</span><input type="file" accept="image/*" data-photo="' + where + '"' + (where === "cover" ? "" : " multiple") + ' hidden></label>') + '</div>';
 }
 function draw() {
-  main.innerHTML = '<section class="card wcard">' + field("title", "What does this guide fix?", d.title, "e.g. Replace the gate opener's battery", "", 'maxlength="160" enterkeyhint="next"') +
+  main.innerHTML = '<section class="card wcard">' + field("title", "What does this guide fix?", d.title, "e.g. Swap the garage remote's battery", "", 'maxlength="160" enterkeyhint="next"') +
     '<div class="wtwo"><label class="fld"><span>How hard is it?</span><select data-f="difficulty">' + LEVELS.map(l => '<option value="' + l + '"' + (l === d.difficulty ? " selected" : "") + '>' + (l || "Not said") + '</option>').join("") + '</select></label>' +
     field("time_required", "How long?", d.time_required, "e.g. 20 minutes", "", 'maxlength="60"') + '</div>' +
     field("introduction", "What to know before starting", d.introduction, "What goes wrong, how to tell, anything to switch off first", "area", 'rows="3"') +
     '<div class="fld"><span>Cover photo <em>(if you don&#8217;t add one, the first step photo is used)</em></span>' + photosHtml(d.image ? [d.image] : [], "cover") + '</div>' +
-    '<div class="wtwo">' + field("tools", "Tools <em>(one on each line)</em>", d.tools, "Phillips #2 screwdriver", "area", 'rows="4"') + field("parts", "Parts <em>(one on each line)</em>", d.parts, "12 V 7 Ah battery", "area", 'rows="4"') + '</div></section>' +
+    '<div class="wtwo">' + field("tools", "Tools <em>(one on each line)</em>", d.tools, "Phillips #2 screwdriver", "area", 'rows="4"') + field("parts", "Parts <em>(one on each line)</em>", d.parts, "CR2032 battery", "area", 'rows="4"') + '</div></section>' +
     d.steps.map((s, i) => '<section class="card wstep" data-i="' + i + '"><div class="shead"><span class="num">' + (i + 1) + '</span><h2>Step ' + (i + 1) + '</h2><span class="wmove">' +
       '<button type="button" class="iconbtn" data-up="' + i + '" aria-label="Move step ' + (i + 1) + ' up"' + (i ? "" : " disabled") + '>' + ICON("up") + '</button>' +
       '<button type="button" class="iconbtn" data-down="' + i + '" aria-label="Move step ' + (i + 1) + ' down"' + (i < d.steps.length - 1 ? "" : " disabled") + '>' + ICON("down") + '</button>' +
