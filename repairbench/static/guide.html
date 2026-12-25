@@ -26,6 +26,7 @@
 <script src="/static/zoom.js"></script>
 <script src="/static/kid.js"></script>
 <script src="/static/offline.js"></script>
+<script src="/static/awake.js"></script>
 <script src="/static/mine.js"></script>
 <script src="/static/voice.js"></script>
 <script src="/static/ask.js"></script>
@@ -51,17 +52,6 @@ if (document.referrer && new URL(document.referrer, location.href).origin === lo
 function applyText() { document.body.classList.remove("ts--1", "ts-1", "ts-2", "ts-3"); if (textSize) document.body.classList.add("ts-" + textSize); }
 applyText();
 
-// -- keep the screen on while a guide is open (phones dim and lock mid-repair) --
-const Awake = (() => {
-  let lock = null;
-  const supported = "wakeLock" in navigator && window.isSecureContext;
-  const wanted = () => localStorage.getItem("rb-awake") !== "0";
-  async function on() { if (!supported || !wanted() || document.hidden || lock) return; try { lock = await navigator.wakeLock.request("screen"); lock.addEventListener("release", () => { lock = null; }); } catch (e) { lock = null; } }
-  function off() { if (lock) { lock.release().catch(() => {}); lock = null; } }
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) on(); });
-  return {supported, wanted, on, set(v) { localStorage.setItem("rb-awake", v ? "1" : "0"); v ? on() : off(); }};
-})();
-
 function lineHtml(ln) {
   const icon = ["caution", "warning"].includes(ln.kind) ? ICON("alert", "lico") : ["note", "reminder"].includes(ln.kind) ? ICON("info", "lico") : "";
   return '<li class="lv' + Math.min(ln.level || 0, 2) + ' ' + (ln.kind || "") + '">' + icon +
@@ -78,9 +68,22 @@ function needCard() {
   if (!g.tools.length && !g.parts.length) return '<section class="card need"><h2>' + ICON("tool") + 'What you&#8217;ll need for this job</h2><p class="muted small">This guide doesn&#8217;t list any tools or parts.</p></section>';
   return '<section class="card need" id="need"><h2>' + ICON("tool") + 'What you&#8217;ll need for this job</h2>' +
     '<div class="needcols">' + checklist("tools", "Tools", "tool", g.tools) + checklist("parts", "Parts", "part", g.parts) + '</div>' +
-    '<p class="small muted">Tick things off as you lay them out, if that helps. You don&#8217;t have to tick anything to start.</p></section>';
+    '<p class="small muted">Tick things off as you lay them out, if that helps. You don&#8217;t have to tick anything to start.</p>' +
+    (g.parts.length ? '<div class="wantrow" id="wantrow"></div>' : "") + '</section>';
+}
+// The parts-to-buy list (parts.html) takes every guide you're working on by itself. This puts one on it before you start.
+function paintWant() {
+  const row = $("wantrow"); if (!row) return;
+  const c = Store.checks(g.path), auto = c.want == null && (Store.inProgress().some(p => p.path === g.path) || Store.goingBack().some(p => p.path === g.path));
+  const on = c.want || auto, left = g.parts.filter((_, j) => !(c.parts || []).includes(j)).length;
+  row.innerHTML = on ? '<a class="btn quiet" href="/parts">' + ICON("cart") + (left ? left + " on your parts list" : "Parts list") + '</a><button class="linkbtn" id="wantoff">Take off the list</button>'
+    : '<button class="quiet" id="wanton">' + ICON("cart") + 'Add parts to my list</button>';
+  const set = v => { Store.setChecks(g.path, {...Store.checks(g.path), want: v}); paintWant(); };
+  if ($("wanton")) $("wanton").onclick = () => { set(true); toast("On your parts list"); };
+  if ($("wantoff")) $("wantoff").onclick = () => { set(false); toast("Taken off your parts list"); };
 }
 function countChecks() {
+  paintWant();
   for (const kind of ["tools", "parts"]) {
     const el = $("count-" + kind); if (!el) continue;
     const boxes = [...main.querySelectorAll('input[data-kind="' + kind + '"]')], got = boxes.filter(b => b.checked).length;
@@ -120,7 +123,7 @@ function render() {
   }));
   main.querySelectorAll("img.main, img.cover").forEach(m => m.addEventListener("click", () => Zoom.open(m.src)));
   main.querySelectorAll(".checklist input").forEach(b => b.onchange = () => {
-    const c = {tools: [], parts: []};
+    const c = {...Store.checks(g.path), tools: [], parts: []};
     main.querySelectorAll(".checklist input:checked").forEach(x => c[x.dataset.kind].push(+x.dataset.j));
     Store.setChecks(g.path, c); countChecks();
   });
@@ -224,8 +227,10 @@ function paint() {
   $("gprog").innerHTML = count ? '<div class="small"><span>' + (all ? "All steps done" : count + " of " + n + " steps done") + '</span><span>' + pct + '%</span></div><div class="meter"><div style="width:' + pct + '%"></div></div>' : "";
   const resume = firstOpen();
   let acts;
-  if (all) acts = '<button class="go" data-go="0">' + ICON("play") + 'Look through the steps</button><button class="quiet" id="restart">Start over</button>';
-  else if (count) acts = '<button class="go" data-go="' + resume + '">' + ICON("play") + 'Keep going at step ' + (resume + 1) + '</button>';
+  const back = (Store.progress(g.path) || {}).back, backUrl = "/back?path=" + encodeURIComponent(g.path);
+  const backBtn = cls => '<a class="btn ' + cls + '" href="' + backUrl + '">' + ICON("undo") + (back ? "Keep putting it back together" : "Put it back together") + '</a>';
+  if (all || back) acts = backBtn("go") + '<button class="quiet" data-go="' + (all ? 0 : resume) + '">' + ICON("play") + 'Look through the steps</button><button class="quiet" id="restart">Start over</button>';
+  else if (count) acts = '<button class="go" data-go="' + resume + '">' + ICON("play") + 'Keep going at step ' + (resume + 1) + '</button>' + backBtn("quiet");
   else acts = '<button class="go" data-go="0">' + ICON("play") + 'Start step 1</button>';
   const saved = Store.isSaved(g.path);
   $("gactions").innerHTML = acts + '<button class="quiet" id="savebig" aria-pressed="' + saved + '">' + ICON("star") + (saved ? "Saved" : "Save") + '</button>' +
@@ -234,10 +239,10 @@ function paint() {
       (Offline.has(g.path) ? "Ready with no signal" : keeping ? "Keeping it on this device..." : "Not on this device yet") + '</span>' : "");
   if ($("askover")) $("askover").onclick = () => Ask.open(g, 0);
   $("fintitle").textContent = all ? "All " + n + " steps done. Nice work!" : (n - count) + " step" + (n - count === 1 ? "" : "s") + " not marked done yet";
-  $("finactions").innerHTML = all ? '<a class="btn" href="/">' + ICON("search") + 'Find another fix</a><button class="quiet" id="restart2">Start over</button>'
+  $("finactions").innerHTML = all ? backBtn("") + '<a class="btn quiet" href="/">' + ICON("search") + 'Find another fix</a><button class="quiet" id="restart2">Start over</button>'
     : '<button data-go="' + resume + '">Go to step ' + (resume + 1) + '</button><button class="quiet" id="markall">Mark them all done</button>';
   main.querySelectorAll("[data-go]").forEach(b => b.onclick = () => show(+b.dataset.go));
-  [$("restart"), $("restart2")].forEach(b => b && (b.onclick = () => { if (!confirm("Clear the done marks for this guide?")) return; done.clear(); save(); paint(); show(oneStep ? -1 : 0); }));
+  [$("restart"), $("restart2")].forEach(b => b && (b.onclick = () => { if (!confirm("Clear the done marks for this guide?")) return; done.clear(); Store.setBack(g, null); save(); paint(); show(oneStep ? -1 : 0); }));
   const ma = $("markall"); if (ma) ma.onclick = () => { for (let i = 0; i < n; i++) done.add(i); save(); finishedNow(); paint(); };
   $("savebig").onclick = toggleSave;
   paintSave();
@@ -310,7 +315,9 @@ function openMenu() {
   rows += '<button class="row" id="m-hands"' + (Voice.canListen ? "" : " disabled") + '>' + ICON("mic") + '<span class="t">Hands-free: say &#8220;next&#8221; or &#8220;back&#8221;' +
     (Voice.canListen ? '<b>Uses the mic. On Android it needs internet.</b>' : '<b>Works in Chrome on the secure https address</b>') + '</span><span class="side">' + (Voice.canListen ? (Voice.isListening() ? "On" : "Off") : "") + '</span></button>';
   rows += '<button class="row" id="m-kid">' + ICON("kid") + '<span class="t">' + (kidOn ? "Grown-up view" : "Kid mode") + '</span></button><hr>';
-  if (g) rows += '<a class="row" href="' + zimUrl(g.path) + '">' + ICON("page") + '<span class="t">Original page, as iFixit laid it out</span></a>' +
+  if (g && n) rows += '<a class="row" href="/back?path=' + encodeURIComponent(g.path) + '">' + ICON("undo") + '<span class="t">Put it back together<b>Goes through the steps in reverse, with your photos</b></span></a>';
+  if (g && g.kind === "own") rows += '<a class="row" href="/write?path=' + encodeURIComponent(g.path) + '">' + ICON("edit") + '<span class="t">Edit this guide</span></a>';
+  else if (g) rows += '<a class="row" href="' + zimUrl(g.path) + '">' + ICON("page") + '<span class="t">Original page, as iFixit laid it out</span></a>' +
     '<a class="row" href="' + esc(g.ifixit_url) + '" target="_blank" rel="noopener">' + ICON("link") + '<span class="t">Open on iFixit</span></a>';
   $("menurows").innerHTML = rows;
   const bind = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
@@ -366,18 +373,19 @@ document.addEventListener("keydown", e => {
     n = g.steps.length;
     document.title = g.title + " - RepairBench";
     $("toptitle").textContent = g.title;
-    $("credit").innerHTML = esc(g.credit) + ' This guide on iFixit: <a href="' + esc(g.ifixit_url) + '" target="_blank" rel="noopener">' + esc(g.ifixit_url) + '</a>';
+    $("credit").innerHTML = esc(g.credit) + (g.kind === "own" ? "" : ' This guide on iFixit: <a href="' + esc(g.ifixit_url) + '" target="_blank" rel="noopener">' + esc(g.ifixit_url) + '</a>');
     Store.addRecent(g);
     $("save").hidden = false;
     paintSave();
-    if (!n) { main.innerHTML = '<div class="notice">' + ICON("info") + '<span>This page has no steps RepairBench can read. <a href="' + zimUrl(g.path) + '">Open the original page</a>.</span></div>'; return; }
+    if (!n) { main.innerHTML = '<div class="notice">' + ICON("info") + '<span>' + (g.kind === "own" ?
+      'This guide has no steps yet. <a href="/write?path=' + encodeURIComponent(g.path) + '">Add some</a>.' : 'This page has no steps RepairBench can read. <a href="' + zimUrl(g.path) + '">Open the original page</a>.') + '</span></div>'; return; }
     await Sync.ready();                    // pick up where you left off on another device
     const p = Store.progress(g.path);
     if (p && Array.isArray(p.done)) done = new Set(p.done.filter(i => i >= 0 && i < n));
     announcedDone = done.size >= n;
     Awake.on();
     if (Kid.isOn() && g.kid) { $("list").hidden = true; Kid.start(g, main, bar); }
-    else { $("list").hidden = false; render(); if (Store.isSaved(g.path) && !Offline.has(g.path)) keepOffline(true); if (Voice.handsWanted() && Voice.canListen) startHands(); }
+    else { $("list").hidden = false; render(); if (Store.isSaved(g.path) && (!Offline.has(g.path) || Offline.stale(g))) keepOffline(true); if (Voice.handsWanted() && Voice.canListen) startHands(); }
   } catch (e) { main.innerHTML = '<div class="notice bad">' + ICON("alert") + '<span>' + esc(e.message) + ' <a href="/">Back to search</a></span></div>'; }
 })();
 </script>

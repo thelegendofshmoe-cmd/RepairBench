@@ -33,6 +33,8 @@ const Offline = (() => {
     const l = list(); l[g.path] = {urls: all, at: Date.now(), missing: failed}; Store.set(KEY, l);
     return true;
   }
+  // An own guide that was edited since it was kept: its photos may not all be here.
+  const stale = g => { const l = list()[g.path]; return !!l && JSON.stringify(l.urls) !== JSON.stringify(urls(g)); };
   async function drop(path) {
     const l = list(), was = l[path];
     delete l[path]; Store.set(KEY, l);
@@ -40,5 +42,5 @@ const Offline = (() => {
     const c = await caches.open(CACHE), still = new Set(Object.values(l).flatMap(x => x.urls));   // photos two guides share stay
     await Promise.all(was.urls.filter(u => !still.has(u)).map(u => c.delete(u)));
   }
-  return {can, has, keep, drop, list};
+  return {can, has, stale, keep, drop, list};
 })();

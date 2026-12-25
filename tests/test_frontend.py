@@ -24,7 +24,7 @@ class FrontEnd(unittest.TestCase):
     def test_guide_page_has_steps_sheet_options_and_wake_lock(self):
         html = read("guide.html")
         for bit in ('id="list"', 'id="menu"', 'id="save"', 'id="bar"', "openSteps", "openMenu",
-                    "navigator.wakeLock.request", "Store.setChecks", "Store.setNote", "Store.finished"):
+                    "Awake.on", "Store.setChecks", "Store.setNote", "Store.finished"):
             self.assertIn(bit, html)
         # The common helpers load before the page's own script, and zoom before kid mode.
         self.assertLess(html.index("/static/common.js"), html.index("/static/kid.js"))
@@ -40,7 +40,8 @@ class FrontEnd(unittest.TestCase):
         js = read("common.js")
         known = set(re.findall(r"^\s{4}(\w+): '", js, re.M))
         used = set()
-        for name in ("index.html", "guide.html", "setup.html", "log.html", "common.js", "mine.js", "ask.js", "offline.js"):
+        for name in ("index.html", "guide.html", "setup.html", "log.html", "common.js", "mine.js", "ask.js", "offline.js", "back.html", "write.html",
+                     "parts.html", "kid.js", "awake.js"):
             text = read(name)
             used |= set(re.findall(r'ICON\("(\w+)"', text))
             used |= set(re.findall(r'data-ico="(\w+)"', text))

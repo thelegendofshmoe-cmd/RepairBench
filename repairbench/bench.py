@@ -128,6 +128,42 @@ class Bench:
             os.replace(tmp, path)
         return True
 
+    def drop_picture(self, pid):
+        """Removes a picture nothing shows any more (own.py), unless it's one of the photos on a guide's steps."""
+        with self._lock:
+            kept = self._data["photos"].get(pid)
+            if kept is not None and kept.get("value") is not None:
+                return
+            try:
+                os.remove(self._photo_path(pid))
+            except (OSError, BenchError):
+                pass
+
+    def restore(self, data):
+        """Puts what a backup holds back over what's here now (backup.py), as a change made this moment, so every device
+        takes it. Things added since the backup stay. -> how many items changed."""
+        took, now = 0, int(time.time() * 1000)
+        with self._lock:
+            for kind in KINDS:
+                old = data.get(kind) if isinstance(data, dict) else None
+                for key, it in (old.items() if isinstance(old, dict) else ()):
+                    value = it.get("value") if isinstance(it, dict) else None
+                    if value is None or not 0 < len(key) <= MAX_KEY or len(json.dumps(value)) > MAX_VALUE:
+                        continue
+                    if kind == "photos" and not PHOTO_ID.fullmatch(key):
+                        continue
+                    shelf = self._data[kind]
+                    cur = shelf.get(key) or {}
+                    if cur.get("value") == value:
+                        continue
+                    if key not in shelf and len(shelf) >= MAX_ITEMS:
+                        self._drop_oldest(shelf)
+                    shelf[key] = {"value": value, "at": max(now, cur.get("at", 0) + 1)}
+                    took += 1
+            if took:
+                self._save()
+        return took
+
     def photo(self, pid):
         """-> the JPEG bytes, or None."""
         try:

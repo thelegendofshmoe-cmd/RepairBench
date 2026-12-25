@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="/static/manifest.webmanifest"><link rel="icon" href="/static/icon-192.png"><meta name="theme-color" content="#0f172a">
+<title>Put it back together - RepairBench</title><link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/kid.css"></head>
+<body class="guidepage backpage">
+<header class="top">
+  <a class="iconbtn" id="back" href="/" title="Back to the guide" aria-label="Back to the guide"></a>
+  <span class="title on" id="toptitle">Putting it back together</span>
+  <nav><button class="iconbtn" id="list" title="All steps" aria-label="All steps" hidden></button>
+    <button class="iconbtn" id="menu" title="More" aria-label="More options"></button></nav></header>
+<main id="main"><div class="skeleton" style="height:260px"></div></main>
+<div class="stepbar" id="bar" hidden>
+  <div class="bmeter"><div id="bmeter" style="width:0"></div></div>
+  <button class="quiet" id="prev" aria-label="Back one step">&#8592; Back</button>
+  <button id="where" aria-label="Show all steps"></button>
+  <button id="next">Next &#8594;</button>
+</div>
+<div class="sheet" id="stepsheet" role="dialog" aria-label="All steps"><div class="panel"><div class="ph">Last step first<button class="iconbtn" data-close aria-label="Close"></button></div><div id="steprows"></div></div></div>
+<div class="sheet" id="menusheet" role="dialog" aria-label="Options"><div class="panel"><div class="ph">Options<button class="iconbtn" data-close aria-label="Close"></button></div><div id="menurows"></div></div></div>
+<div class="hearing" id="hearing" hidden><span id="hearword"></span><button class="iconbtn" id="hearoff" aria-label="Stop listening"></button></div>
+<div class="zoom" id="zoom" role="dialog" aria-label="Zoomed photo"><img id="zimg" alt=""><button class="zclose" aria-label="Close">&#215;</button>
+  <div class="zhint">Tap to zoom in, pinch or scroll to zoom, drag to look around</div></div>
+<footer class="credit" id="credit"></footer>
+<script src="/static/common.js"></script>
+<script src="/static/zoom.js"></script>
+<script src="/static/kid.js"></script>
+<script src="/static/offline.js"></script>
+<script src="/static/awake.js"></script>
+<script src="/static/mine.js"></script>
+<script src="/static/voice.js"></script>
+<script src="/static/ask.js"></script>
+<script>
+// The guide in reverse. iFixit's steps are written for taking things apart, so each screen says plainly that its words
+// are what you did, now to be undone, and leads with your own photos and screw pins from that step.
+const path = new URLSearchParams(location.search).get("path") || "";
+const main = document.getElementById("main"), bar = document.getElementById("bar"), $ = id => document.getElementById(id);
+// order: the guide's step indexes to undo, last first. at: -1 is the start screen, 0 .. order.length-1 the steps, order.length the end
+let g = null, order = [], at = -1, going = false, ticked = new Set(), mine = [], textSize = parseInt(localStorage.getItem("rb-text") || "0", 10) || 0;
+
+$("back").innerHTML = ICON("back"); $("back").href = "/guide?path=" + encodeURIComponent(path);
+$("list").innerHTML = ICON("list"); $("menu").innerHTML = ICON("more"); $("hearoff").innerHTML = ICON("x");
+document.querySelectorAll("[data-close]").forEach(b => { b.innerHTML = ICON("x"); b.onclick = closeSheets; });
+document.querySelectorAll(".sheet").forEach(s => s.addEventListener("click", e => { if (e.target === s) closeSheets(); }));
+function closeSheets() { document.querySelectorAll(".sheet.on").forEach(s => s.classList.remove("on")); }
+function applyText() { document.body.classList.remove("ts--1", "ts-1", "ts-2", "ts-3"); if (textSize) document.body.classList.add("ts-" + textSize); }
+applyText();
+
+// what each kind of step turns into when it's undone (kid.py works out the kinds)
+const UNDO = {
+  unscrew: ["tool", "Screws go back in"], pry: ["part", "Press it back into place"], unplug: ["link", "Plug it back in"],
+  peel: ["note", "Tape or glue goes back down"], solder: ["tool", "Solder it back"], lift: ["down", "Put the part back in"],
+};
+// What a step takes apart, read from its own sentences, last one first. Warnings and "don't..." lines don't count:
+// "unplug the battery first" is about being safe, not something to plug back in here.
+function undoing(lines) {
+  const found = [], plug = /\b(connectors?|cables?|plugs?|zif)\b/i, screw = /\b(screws?|bolts?|standoffs?|nuts?)\b/i, stuck = /\b(tape|adhesive|glue|stickers?)\b/i;
+  const out = /\b(remov\w*|undo\w*|unscrew\w*|loosen\w*|tak(?:e|ing) (?:out|off)|lift\w*|pull\w* (?:out|off|away|up)|slid(?:e|ing) (?:out|off))\b/i;
+  for (const t of lines.flatMap(ln => ln.text.split(/(?<=[.!?;])\s+/))) {
+    if (/\b(don['\u2019]?t|do not|never|reassembl\w*|reinstall\w*|put .*back|when .*back together)\b/i.test(t)) continue;
+    let id = "";
+    if (/\bdesolder/i.test(t)) id = "solder";
+    else if (/\b(disconnect|unplug)/i.test(t) || (plug.test(t) && (out.test(t) || /\b(pry|flip)/i.test(t)))) id = "unplug";
+    else if (screw.test(t) && (out.test(t) || /\bback out\b/i.test(t))) id = "unscrew";
+    else if (/\bpeel/i.test(t) || (stuck.test(t) && out.test(t))) id = "peel";
+    else if (/\b(pry|prying)\b/i.test(t)) id = "pry";
+    else if (out.test(t)) id = "lift";
+    if (id) found.push(id);
+  }
+  return [...new Set(found.reverse())].slice(0, 3);
+}
+const EITHER = ["clean", "putback"];       // these may already be about fitting something
+
+const pinned = r => (r.pins || []).length > 0;
+const shotsOf = step => mine.filter(r => r.step === step).sort((a, b) => pinned(b) - pinned(a));      // the ones with screw pins first
+const pinKey = (r, k) => r.id + ":" + k;
+const allPins = () => mine.filter(r => !r.step || order.includes(r.step - 1)).flatMap(r => (r.pins || []).map((p, k) => ({r, p, k})));
+function save() { if (going) Store.setBack(g, {of: order, at: Math.max(0, at), in: [...ticked]}); }
+
+function lineHtml(ln) {
+  const icon = ["caution", "warning"].includes(ln.kind) ? ICON("alert", "lico") : ["note", "reminder"].includes(ln.kind) ? ICON("info", "lico") : "";
+  return '<li class="lv' + Math.min(ln.level || 0, 2) + ' ' + (ln.kind || "") + '">' + icon +
+    (ln.kind ? '<strong>' + esc(ln.kind[0].toUpperCase() + ln.kind.slice(1)) + ':</strong> ' : '') + esc(ln.text) + '</li>';
+}
+// Your photos big, each with its pins and what every pin is. A pin ticks off as its screw goes back in.
+function shotsHtml(recs, cls) {
+  return '<div class="bshots' + (recs.length > 1 ? " many" : "") + " " + (cls || "") + '">' + recs.map(r =>
+    '<figure><button type="button" class="bshot" data-id="' + esc(r.id) + '" aria-label="Open your photo"><img src="' + Mine.src(r) + '" alt="Your photo">' + Mine.pinsHtml(r) + '</button>' +
+    ((r.pins || []).length ? '<ul class="pinlist">' + r.pins.map((p, k) => '<li><label><input type="checkbox" data-pin="' + esc(pinKey(r, k)) + '"' + (ticked.has(pinKey(r, k)) ? " checked" : "") + '>' +
+      '<span class="pin">' + (k + 1) + '</span><span>' + (p.label ? esc(p.label) : "Screw " + (k + 1)) + '</span></label></li>').join("") + '</ul>' : "") + '</figure>').join("") + '</div>';
+}
+function bindShots() {
+  main.querySelectorAll(".bshot").forEach(b => b.onclick = () => {
+    const r = mine.find(x => x.id === b.dataset.id); if (r) Mine.open(r, r.step ? "Step " + r.step : "Before you started", refresh);
+  });
+  main.querySelectorAll("[data-pin]").forEach(b => b.onchange = () => { b.checked ? ticked.add(b.dataset.pin) : ticked.delete(b.dataset.pin); going = true; save(); if (at >= order.length) draw(); });
+}
+async function refresh() { try { mine = await Mine.forGuide(g.path); } catch (e) { mine = []; } draw(); }
+
+// -- the start: what this is, how it should look at the end, what to have ready --
+function startScreen() {
+  const p = Store.progress(g.path) || {}, done = (p.done || []).filter(i => i < g.steps.length);
+  const part = done.length && done.length < g.steps.length, before = shotsOf(0), pins = mine.reduce((n, r) => n + (r.pins || []).length, 0);
+  const withShots = order.filter(i => shotsOf(i + 1).length).length;
+  main.innerHTML = '<div class="overview"><section class="card"><h1 class="bh1">' + ICON("undo") + 'Put it back together</h1><p class="bsub">' + esc(g.title) + '</p>' +
+    '<div class="notice">' + ICON("info") + '<span>This goes through the guide backwards, last step first. The words still describe <b>taking it apart</b>, so do the opposite of what each step says.</span></div>' +
+    (Mine.ok ? '<p>' + (withShots ? 'You took photos on ' + withShots + ' of these steps' + (pins ? ', with ' + pins + ' screw pin' + (pins === 1 ? "" : "s") : "") + '. They show first on each one.'
+      : 'You have no photos of your own on these steps, so the guide&#8217;s photos show how it looked.') + '</p>' : "") +
+    (part ? '<div class="bpick" role="radiogroup" aria-label="Which steps"><label><input type="radio" name="which" value="done"' + (order.length !== g.steps.length ? " checked" : "") + '><span>Just the ' + done.length + ' step' + (done.length === 1 ? "" : "s") + ' I did</span></label>' +
+      '<label><input type="radio" name="which" value="all"' + (order.length === g.steps.length ? " checked" : "") + '><span>All ' + g.steps.length + ' steps</span></label></div>' : "") +
+    '<div class="actions"><button class="go" id="start">' + ICON("play") + (going && at0 > 0 ? "Keep going at step " + (order[Math.min(at0, order.length - 1)] + 1) : "Start with step " + (order[0] + 1)) + '</button></div></section>' +
+    (before.length ? '<section class="card mine"><h2>' + ICON("camera") + 'How it looked before you started</h2>' + shotsHtml(before) + '</section>' : "") +
+    (g.tools.length ? '<section class="card need"><h2>' + ICON("tool") + 'Tools to have out again</h2><ul class="plain">' + g.tools.map(t => '<li>' + esc(t) + '</li>').join("") + '</ul></section>' : "") +
+    (g.conclusion ? '<section class="card notes"><h2>' + ICON("note") + 'How the guide ends</h2><p>' + esc(g.conclusion) + '</p></section>' : "") + '</div>';
+  $("start").onclick = () => { going = true; show(at0 > 0 ? Math.min(at0, order.length) : 0); };
+  main.querySelectorAll('[name="which"]').forEach(r => r.onchange = () => {
+    order = r.value === "all" ? g.steps.map((_, i) => i).reverse() : done.slice().sort((a, b) => b - a);
+    at0 = 0; if (going) save(); draw();
+  });
+}
+const checked = new Set();
+let at0 = 0;            // where you were when you left
+
+function stepScreen() {
+  const i = order[at], s = g.steps[i], h = (g.kid && g.kid.steps[i]) || {actions: [], screws: 0, grownup: []}, recs = shotsOf(s.number);
+  const ids = h.actions.map(a => a.id), kid = Kid.isOn();
+  const warn = s.lines.filter(ln => ["caution", "warning"].includes(ln.kind)), rest = s.lines.filter(ln => !["caution", "warning"].includes(ln.kind));
+  const chips = undoing(rest).map(id => '<span class="pill p-undo">' + ICON(UNDO[id][0]) + UNDO[id][1] + (id === "unscrew" && h.screws ? " (about " + h.screws + ")" : "") + '</span>').join("");
+  const photos = s.images.length ? '<div class="photos"><p class="cap">' + (recs.length ? "The guide&#8217;s photo of this step" : "How it looked at this step, in the guide") + '</p><img class="main" src="' + zimUrl(s.images[0]) + '" alt="Step ' + s.number + ' photo">' +
+    (s.images.length > 1 ? '<div class="thumbs">' + s.images.map((p, k) => '<img src="' + zimUrl(p) + '" class="' + (k ? "" : "on") + '" alt="">').join("") + '</div>' : "") + '</div>' : "";
+  main.innerHTML = '<section class="card step current"><div class="shead"><span class="num">' + ICON("undo") + '</span><h2>Undo step ' + s.number + '</h2><span class="bcount">' + (at + 1) + ' of ' + order.length + '</span></div>' +
+    (kid ? h.grownup.map(Kid.card).join("") : "") +
+    (warn.length ? '<ul class="lines bwarn">' + warn.map(lineHtml).join("") + '</ul>' : "") +
+    (chips ? '<div class="chips">' + chips + '</div>' : "") +
+    '<div class="body"><div>' + (recs.length ? '<p class="cap">' + ICON("camera") + 'Your photo' + (recs.length > 1 ? "s" : "") + ' from this step' + (recs.length > 1 ? " (" + recs.length + ")" : "") + '</p>' + shotsHtml(recs) : "") + photos + '</div>' +
+    '<div class="wasbox"><h3>What the step said when you took it apart</h3><p class="rev">' + ICON("undo") + 'Now do the reverse, starting from the bottom line.</p>' +
+    (ids.some(id => EITHER.includes(id)) ? '<p class="small muted">Part of this step may already be about cleaning or fitting something. Read it before you reverse it.</p>' : "") +
+    '<ul class="lines">' + (rest.length ? rest.map(lineHtml).join("") : '<li>The guide has no more words for this step.</li>') + '</ul></div></div>' +
+    '<div class="stools"><button class="quiet askbtn" id="askhere" hidden>' + ICON("chat") + 'Ask Buddy</button><a class="linkbtn" href="/guide?path=' + encodeURIComponent(g.path) + '#s' + s.number + '">See it in the guide</a></div></section>';
+  main.querySelectorAll(".thumbs img").forEach(t => t.onclick = () => { const box = t.closest(".photos"); box.querySelector("img.main").src = t.src; box.querySelectorAll(".thumbs img").forEach(x => x.classList.toggle("on", x === t)); });
+  main.querySelectorAll("img.main").forEach(m => m.onclick = () => Zoom.open(m.src));
+  $("askhere").hidden = !Ask.isLinked(); $("askhere").onclick = () => Ask.open(g, s.number);
+}
+
+function endScreen() {
+  const pins = allPins(), left = pins.filter(x => !ticked.has(pinKey(x.r, x.k))), before = shotsOf(0);
+  main.innerHTML = '<section class="card finale"><div class="big">' + ICON("undo") + '</div><h2>Every step is undone</h2><p>A quick check before you call it finished:</p>' +
+    '<ul class="checklist endlist">' + [left.length ? "No screws left over (" + left.length + " of your " + pins.length + " pins " + (left.length === 1 ? "isn&#8217;t" : "aren&#8217;t") + " ticked)" : "No screws left over",
+      "Every cable is plugged back in", "It turns on and works"].map((t, j) => '<li><label><input type="checkbox" data-check="' + j + '"' + (checked.has(j) ? " checked" : "") + '><span>' + t + '</span></label></li>').join("") + '</ul>' +
+    (left.length ? '<details class="leftpins"><summary>Show the pins that aren&#8217;t ticked</summary><ul class="pinlist">' + left.map(x => '<li><label><input type="checkbox" data-pin="' + esc(pinKey(x.r, x.k)) + '"><span class="pin">' + (x.k + 1) + '</span><span>' +
+      (x.p.label ? esc(x.p.label) : "Screw " + (x.k + 1)) + ' <span class="muted">' + (x.r.step ? "step " + x.r.step : "before you started") + '</span></span></label></li>').join("") + '</ul></details>' : "") +
+    '<div class="actions"><button id="finish">' + ICON("check") + 'It&#8217;s back together</button><button class="quiet" id="again">Go through it again</button></div></section>' +
+    (before.length ? '<section class="card mine" style="margin-top:16px"><h2>' + ICON("camera") + 'It should look like this again</h2>' + shotsHtml(before) + '</section>' : "");
+  main.querySelectorAll("[data-check]").forEach(b => b.onchange = () => { b.checked ? checked.add(+b.dataset.check) : checked.delete(+b.dataset.check); });
+  $("finish").onclick = () => {
+    const p = Store.progress(g.path) || {done: []};
+    if (p.done.length < g.steps.length) Store.finished(g);       // a guide done all the way through is in the log already
+    Store.clearProgress(g.path); going = false;
+    const c = Store.checks(g.path); if (c.want) Store.setChecks(g.path, {...c, want: undefined});       // the job's over: off the parts list
+    main.innerHTML = '<section class="card finale"><div class="big">' + ICON("trophy") + '</div><h2>Back together. Nice work!</h2><p>Your notes and photos stay in the repair log.</p>' +
+      '<div class="actions"><a class="btn" href="/">' + ICON("search") + 'Find another fix</a><a class="btn quiet" href="/log">' + ICON("note") + 'Repair log</a></div></section>';
+    bar.hidden = true; $("list").hidden = true; window.scrollTo(0, 0);
+  };
+  $("again").onclick = () => { ticked.clear(); at0 = 0; show(0); };
+}
+
+function draw() {
+  const n = order.length;
+  document.body.classList.toggle("one-step", at >= 0);
+  if (at < 0) startScreen(); else if (at < n) stepScreen(); else endScreen();
+  bindShots();
+  bar.hidden = at < 0; $("list").hidden = at < 0;
+  $("bmeter").style.width = Math.round(100 * Math.max(0, at) / Math.max(1, n)) + "%";
+  $("where").innerHTML = ICON("list") + " " + (at >= n ? "Last checks" : Math.min(at + 1, n) + " of " + n);
+  $("next").innerHTML = at >= n - 1 ? "Last checks &#8594;" : "Undone, next &#8594;";
+  $("next").hidden = at >= n;
+}
+function show(i) {
+  at = Math.max(-1, Math.min(order.length, i));
+  if (at >= 0) { at0 = at; save(); }
+  history.replaceState(null, "", at >= 0 && at < order.length ? "#s" + (order[at] + 1) : location.pathname + location.search);
+  draw(); window.scrollTo(0, 0);
+  if (Voice.reading()) sayHere();
+}
+const next = () => { if (at < order.length) { going = true; show(at + 1); } }, prev = () => show(at - 1);
+
+// -- out loud and hands-free, the same way as the guide page --
+function sayHere() {
+  if (!g) return;
+  Voice.say(at < 0 ? "Putting it back together. Last step first. Say next to start." : at < order.length ? Voice.backText(g.steps[order[at]]) : "Every step is undone. Check for left over screws and cables, then test it.");
+}
+const busyElsewhere = () => Zoom.isOpen() || Mine.isOpen() || !!document.querySelector(".sheet.on");
+function hearing(state, cmd) {
+  const box = $("hearing"); box.hidden = state === "off" || state === "denied" || state === "network";
+  if (state === "denied") toast("RepairBench can't use the microphone. Allow it for this site in Chrome's settings.");
+  if (state === "network") toast("Hands-free needs an internet connection on this phone, for Chrome's speech service.");
+  $("hearword").textContent = state === "heard" ? "Heard: " + cmd : "Listening: say next, back, repeat or stop";
+}
+function startHands() {
+  Voice.listen({next: () => { if (!busyElsewhere()) next(); }, back: () => { if (!busyElsewhere()) prev(); }, repeat: sayHere,
+                stop: () => { Voice.quiet(); Voice.stopListening(); toast("Stopped listening"); }}, hearing);
+}
+$("hearoff").onclick = () => { Voice.quiet(); Voice.stopListening(); };
+
+function openSteps() {
+  const row = (to, ico, text, on) => '<button class="row' + (on ? " on" : "") + '" data-to="' + to + '">' + ico + text + '</button>';
+  const thumb = s => { const r = shotsOf(s.number)[0]; return r ? '<img src="' + Mine.src(r) + '" alt="">' : s.images[0] ? '<img src="' + zimUrl(s.images[0]) + '" alt="">' : '<span class="noimg"></span>'; };
+  $("steprows").innerHTML = row(-1, ICON("undo"), '<span class="t">Start: what this is, tools and before photos</span>', at < 0) +
+    order.map((i, k) => { const s = g.steps[i]; return '<button class="row' + (k === at ? " on" : "") + (k < at ? " done" : "") + '" data-to="' + k + '">' + thumb(s) + '<span class="t"><b>Undo step ' + s.number + '</b>' +
+      esc((s.lines[0] || {}).text || "") + '</span><span class="tick">' + ICON("check") + '</span></button>'; }).join("") + row(order.length, ICON("check"), '<span class="t">Last checks</span>', at >= order.length);
+  $("steprows").querySelectorAll("[data-to]").forEach(b => b.onclick = () => { closeSheets(); going = true; show(+b.dataset.to); });
+  $("stepsheet").classList.add("on");
+  const on = $("steprows").querySelector(".row.on"); if (on && on.scrollIntoView) on.scrollIntoView({block: "center"});
+}
+function openMenu() {
+  if (!g) return;
+  $("menurows").innerHTML = '<div class="row">' + ICON("text") + '<span class="t">Text size</span><span class="seg"><button class="quiet" id="m-small" aria-label="Smaller text">A&#8722;</button><button class="quiet" id="m-big" aria-label="Bigger text">A+</button></span></div>' +
+    '<button class="row" id="m-awake"' + (Awake.supported ? "" : " disabled") + '>' + ICON("sun") + '<span class="t">Keep the screen on' + (Awake.supported ? "" : '<b>Works on the secure https address, or on the workbench computer</b>') + '</span><span class="side">' + (Awake.supported ? (Awake.wanted() ? "On" : "Off") : "") + '</span></button>' +
+    '<button class="row" id="m-read"' + (Voice.canSpeak ? "" : " disabled") + '>' + ICON("speaker") + '<span class="t">Read each step out loud</span><span class="side">' + (Voice.canSpeak ? (Voice.reading() ? "On" : "Off") : "") + '</span></button>' +
+    '<button class="row" id="m-hands"' + (Voice.canListen ? "" : " disabled") + '>' + ICON("mic") + '<span class="t">Hands-free: say &#8220;next&#8221; or &#8220;back&#8221;' + (Voice.canListen ? '<b>Uses the mic. On Android it needs internet.</b>' : '<b>Works in Chrome on the secure https address</b>') + '</span><span class="side">' + (Voice.canListen ? (Voice.isListening() ? "On" : "Off") : "") + '</span></button><hr>' +
+    '<a class="row" href="/guide?path=' + encodeURIComponent(g.path) + '">' + ICON("steps") + '<span class="t">Open the guide the normal way round</span></a>' +
+    (going ? '<button class="row" id="m-stop">' + ICON("x") + '<span class="t">Stop putting it back together<b>Your done marks in the guide stay</b></span></button>' : "");
+  const bind = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
+  bind("m-small", () => { textSize = Math.max(-1, textSize - 1); localStorage.setItem("rb-text", textSize); applyText(); });
+  bind("m-big", () => { textSize = Math.min(3, textSize + 1); localStorage.setItem("rb-text", textSize); applyText(); });
+  bind("m-awake", () => { Awake.set(!Awake.wanted()); openMenu(); });
+  bind("m-read", () => { const on = !Voice.reading(); Voice.setReading(on); closeSheets(); if (on) sayHere(); });
+  bind("m-hands", () => { closeSheets(); if (Voice.isListening()) Voice.stopListening(); else startHands(); });
+  bind("m-stop", () => { Store.setBack(g, null); location.href = "/guide?path=" + encodeURIComponent(g.path); });
+  $("menusheet").classList.add("on");
+}
+$("menu").onclick = openMenu; $("list").onclick = openSteps; $("where").onclick = openSteps; $("next").onclick = next; $("prev").onclick = prev;
+
+let touchX = null, touchY = null;
+document.addEventListener("touchstart", e => { if (e.touches.length === 1) { touchX = e.touches[0].clientX; touchY = e.touches[0].clientY; } else touchX = null; }, {passive: true});
+document.addEventListener("touchend", e => {
+  if (touchX === null || at < 0 || busyElsewhere() || (e.target.closest && e.target.closest("textarea, input, .bshots.many"))) { touchX = null; return; }
+  const dx = e.changedTouches[0].clientX - touchX, dy = e.changedTouches[0].clientY - touchY; touchX = null;
+  if (Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy)) dx < 0 ? next() : prev();
+}, {passive: true});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && document.querySelector(".sheet.on")) return closeSheets();
+  if (["INPUT", "TEXTAREA", "BUTTON"].includes(e.target.tagName) && !e.key.startsWith("Arrow") || busyElsewhere() || !g || at < 0) return;
+  if (["ArrowRight", " ", "PageDown"].includes(e.key)) { e.preventDefault(); next(); }
+  if (["ArrowLeft", "PageUp"].includes(e.key)) { e.preventDefault(); prev(); }
+});
+window.addEventListener("rb-synced", () => { if (g && order.length && !busyElsewhere()) refresh(); });
+
+(async () => {
+  try {
+    g = await api("/api/guide?path=" + encodeURIComponent(path));
+    document.title = "Put back: " + g.title + " - RepairBench";
+    $("toptitle").textContent = "Back together: " + g.title;
+    $("credit").innerHTML = esc(g.credit) + (g.kind === "own" ? "" : ' This guide on iFixit: <a href="' + esc(g.ifixit_url) + '" target="_blank" rel="noopener">' + esc(g.ifixit_url) + '</a>');
+    if (!g.steps.length) { main.innerHTML = '<div class="notice">' + ICON("info") + '<span>This guide has no steps to go through in reverse. <a href="/guide?path=' + encodeURIComponent(path) + '">Open the guide</a>.</span></div>'; return; }
+    if (Kid.isOn()) document.body.classList.add("kid");
+    await Sync.ready();
+    const n = g.steps.length, p = Store.progress(g.path) || {}, ok = a => (Array.isArray(a) ? a : []).filter(i => Number.isInteger(i) && i >= 0 && i < n);
+    const all = g.steps.map((_, i) => i).reverse(), did = ok(p.done).sort((a, b) => b - a), was = p.back && ok(p.back.of);
+    going = !!(was && was.length);
+    order = going ? was : did.length ? did : all;
+    if (going) { at0 = Math.max(0, Math.min(order.length, p.back.at || 0)); ticked = new Set(p.back.in || []); }
+    try { mine = await Mine.forGuide(g.path); } catch (e) { mine = []; }
+    Awake.on();
+    const h = parseInt((location.hash || "").replace("#s", ""), 10), here = h > 0 ? order.indexOf(h - 1) : -1;
+    if (here >= 0) going = true;
+    show(here);
+    Ask.check().then(on => { if (on && $("askhere")) $("askhere").hidden = false; });
+    if (Voice.handsWanted() && Voice.canListen) startHands();
+  } catch (e) { main.innerHTML = '<div class="notice bad">' + ICON("alert") + '<span>' + esc(e.message) + ' <a href="/">Back to search</a></span></div>'; }
+})();
+</script>
+</body></html>

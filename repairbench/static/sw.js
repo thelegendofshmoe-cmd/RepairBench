@@ -6,9 +6,9 @@
 // - A guide saved for offline (see offline.js) is kept with all its photos. Those open from the copy, and the copy
 //   is refreshed whenever the guide opens while the computer can be reached.
 // - Search, Setup and everything else always ask the workbench computer.
-const SHELL = "rb-shell-v1", OFFLINE = "rb-offline";
-const PAGES = ["/", "/guide", "/log"];
-const FILES = ["common.js", "style.css", "zoom.js", "kid.js", "kid.css", "offline.js", "mine.js", "voice.js", "ask.js",
+const SHELL = "rb-shell-v2", OFFLINE = "rb-offline";
+const PAGES = ["/", "/guide", "/back", "/write", "/parts", "/log"];
+const FILES = ["common.js", "style.css", "zoom.js", "kid.js", "kid.css", "offline.js", "awake.js", "mine.js", "voice.js", "ask.js",
   "manifest.webmanifest", "icon-192.png", "icon-512.png"].map(f => "/static/" + f);
 const SHELL_PATHS = new Set([...PAGES, ...FILES]);
 const WAIT_MS = 7000;
@@ -30,7 +30,7 @@ function network(req, keep) {
 
 async function shell(req, pathname) {
   const c = await caches.open(SHELL);
-  const key = pathname === "/guide" ? "/guide" : req;          // every guide uses the same page
+  const key = PAGES.includes(pathname) ? pathname : req;       // every guide uses the same page
   try { return await network(req, r => c.put(key, r)); }
   catch (e) {
     const hit = await c.match(key, {ignoreSearch: true});

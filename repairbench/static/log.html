@@ -26,21 +26,22 @@ let filter = "all", shots = [];
 function entries() {
   const by = {};
   const add = (r, at) => { if (!r || !r.path) return null; const e = by[r.path] || (by[r.path] = {path: r.path, title: r.title, image: r.image, steps: r.steps, at: 0}); if (r.title) e.title = e.title || r.title; e.at = Math.max(e.at, at || 0); return e; };
-  for (const p of Object.values(Store.get("rb-progress", {}))) { const e = add(p, p.at); if (e && p.done && p.done.length) { e.done = p.done.length; e.steps = p.steps; } }
+  for (const p of Object.values(Store.get("rb-progress", {}))) { const e = add(p, p.at); if (e && p.done && p.done.length) { e.done = p.done.length; e.steps = p.steps; } if (e && p.back) e.back = true; }
   for (const f of Store.finishedList()) { const e = add(f, f.at); e.finished = f.at; e.times = f.times || 1; }
   for (const s of Store.saved()) { const e = add(s, 0); e.saved = true; }
   for (const [path, text] of Object.entries(Store.get("rb-notes", {}))) { const e = by[path] || add({path, title: ""}, 0); e.note = text; }
   for (const r of shots) { const e = by[r.path] || add({path: r.path, title: r.title, image: r.image}, 0); (e.shots = e.shots || []).push(r); e.at = Math.max(e.at, r.changed || r.at); }
-  return Object.values(by).filter(e => e.done || e.finished || e.note || e.shots).sort((a, b) => b.at - a.at);
+  return Object.values(by).filter(e => e.done || e.back || e.finished || e.note || e.shots).sort((a, b) => b.at - a.at);
 }
 function status(e) {
+  if (e.back) return '<span class="pill p-tear">' + ICON("undo") + 'Putting it back together</span>';
   if (e.finished && (!e.done || e.done >= e.steps)) return '<span class="pill d-easy">' + ICON("trophy") + 'Finished ' + ago(e.finished) + (e.times > 1 ? " (" + e.times + " times)" : "") + '</span>';
   if (e.done) return '<span class="pill">' + ICON("steps") + e.done + ' of ' + e.steps + ' steps done</span>';
   return "";
 }
 function draw() {
   const all = entries();
-  const pick = {all: () => true, going: e => e.done && e.done < e.steps && !(e.finished && e.done >= e.steps), done: e => !!e.finished,
+  const pick = {all: () => true, going: e => e.back || e.done && e.done < e.steps && !(e.finished && e.done >= e.steps), done: e => !!e.finished,
                 photos: e => !!e.shots, notes: e => !!e.note}[filter];
   const list = all.filter(pick);
   $("filters").innerHTML = FILTERS.map(([k, t]) => '<a href="#" data-f="' + k + '"' + (k === filter ? ' class="on"' : "") + '>' + t + '</a>').join("");

@@ -12,6 +12,9 @@ DEFAULTS = {
     "newest_seen": "",              # version like 2026-12 from the last check
     "newest_url": "",
     "newest_file": "",
+    "backup_dir": "",               # where the nightly backup goes; "" is data/backups (see backup.py)
+    "backup_last": 0,               # when the last one worked, and what went wrong since if anything did
+    "backup_error": "",
     "buddy_url": "",                # Buddy's photo look on this computer, e.g. http://127.0.0.1:8765 (he sets it himself)
     "buddy_key": "",                # the key Buddy gave with it (see photo.py)
 }
