@@ -4,6 +4,9 @@ Offline repair guide search for the workbench. Search for a device or part, then
 reassembly steps with big photos, the tools and parts lists, and a link back to the guide on iFixit.
 It runs on the workbench computer and works with no internet once the guides file is downloaded.
 
+**On your phone, with no computer:** open <https://thelegendofshmoe-cmd.github.io/RepairBench/> in Chrome. See
+[On your phone](#on-your-phone).
+
 The guides come from [iFixit](https://www.ifixit.com). Kiwix, iFixit's partner for offline copies, packs them into a
 single file: about 4 GB for English, last updated December 2026.
 
@@ -153,6 +156,37 @@ from the words in each guide, so they can miss something: they're a reminder, no
 
 ## On your phone
 
+The phone version needs no computer. The ways under it show the workbench computer's RepairBench on the phone, with
+Buddy's buttons and shared progress, and need that computer on.
+
+### The phone version: no computer needed
+
+Open <https://thelegendofshmoe-cmd.github.io/RepairBench/> on an Android phone, in Chrome.
+
+1. Tap the **⋮** menu, then **Add to Home screen**, then **Install**. Open RepairBench from its new icon.
+2. Tap the gear, then **Download the guides**. It's about 4.3 GB, one time, so use Wi-Fi and leave the page open with the
+   phone plugged in. If it stops, press **Carry on** and it picks up where it was.
+
+After that it works with no signal. Search, the step view, your notes, photos, screw pins, kid mode, putting it back
+together, your own guides, the parts list and the repair log all run on the phone.
+
+- **What stays on the computer:** the **Photo** button and **Ask Buddy** (Buddy runs there), sharing progress between
+  devices by itself, and the nightly backups.
+- **Your progress, notes and photos stay on the phone.** Clearing Chrome's data for `thelegendofshmoe-cmd.github.io`
+  erases them and the guides, along with what your other apps at that address keep. On the phone's Setup, **Save a
+  copy** puts them all in one ZIP file, and **Open a copy** brings one in.
+- **Bringing over what's on the computer:** zip RepairBench's `backups` folder (in `data`, unless you picked another),
+  send it to the phone and press **Open a copy**. The other way round, unzip a copy from the phone into that folder, and
+  the computer's Setup offers **Put back**.
+- **Already have the guides file?** Setup can copy it in instead of downloading it: the same `ifixit_en_all_....zim` as
+  in the computer's `data` folder.
+- It updates itself from this repo, and offers newer guides when Kiwix has them. It never downloads guides by itself.
+
+The app is in `docs/`, made from the computer version's own pages by `python phone/build.py`. Run that after changing
+anything in `repairbench/static` or `phone`. The guides themselves aren't in this repo; each phone gets them from Kiwix.
+
+### The workbench computer's RepairBench, on the phone
+
 **As an installed app (best):** if Buddy runs on the same computer, press **Set up the secure address** on Buddy's
 RepairBench card. Buddy asks Tailscale to give RepairBench an `https://` address on your tower's Tailscale name, like
 `https://tower.tail1234.ts.net:8443/`. Open that on the phone in Chrome, tap the **⋮** menu, then **Install app**.
@@ -166,7 +200,7 @@ has its own icon on the phone. The pages fit a phone screen, guides open one ste
 right to move between steps. The workbench computer has to be on and running RepairBench, and settings can only be
 changed on the workbench computer itself.
 
-**Away from home (works with no internet):** install **Kiwix** from Google Play and give it the same guides file
+**In the Kiwix app instead:** install **Kiwix** from Google Play and give it the same guides file
 (`ifixit_en_all_....zim` from RepairBench's `data` folder, about 4 GB, so it needs that much free space on the phone
 or its SD card). Copy it over with a USB cable into the phone's `Android/media/org.kiwix.kiwixmobile/` folder, or pick
 it with Kiwix's own file button and let Kiwix move it there. Kiwix shows iFixit's guides as they are on iFixit, without
@@ -198,7 +232,8 @@ If you use a token and it expires, Setup says so: make a new one the same way an
 ## Tests
 
 Double-click `run_tests.bat` (after the first start), or run `python -m unittest discover -s tests`. The tests build
-a tiny sample file, so they don't need the 4 GB download.
+a tiny sample file, so they don't need the 4 GB download. The ones that compare the phone version with the computer
+version also need Node 22 or newer, and are skipped without it.
 
 ## License of the guides
 

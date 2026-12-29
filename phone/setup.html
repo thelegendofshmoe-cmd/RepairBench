@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="static/manifest.webmanifest"><link rel="icon" href="static/icon-192.png"><meta name="theme-color" content="#0f172a">
+<title>Setup - RepairBench</title><link rel="stylesheet" href="static/style.css"></head>
+<body>
+<header class="top"><a class="iconbtn" href="./" id="back" title="Back to search" aria-label="Back to search"></a><span class="title on">Setup on this phone</span><nav></nav></header>
+<main class="setup">
+  <div id="msg"></div>
+  <section class="card" id="installbox" hidden>
+    <h2><span data-ico="device"></span>Put RepairBench on your home screen</h2>
+    <p id="installhow">It gets its own icon and opens full screen, with or without a signal.</p>
+    <button id="install" hidden>Install app</button>
+  </section>
+  <section class="card">
+    <h2><span data-ico="page"></span>Guides on this phone</h2>
+    <div id="file" class="muted">Checking...</div>
+    <div id="dl" style="margin-top:12px"></div>
+    <input type="file" id="pick" hidden>
+  </section>
+  <section class="card">
+    <h2><span data-ico="shield"></span>Your progress, notes and photos</h2>
+    <p>These stay on this phone only. Clearing Chrome's data for this site erases them, so save a copy now and then, somewhere like Google Drive.</p>
+    <p class="muted small" id="have"></p>
+    <p><button id="savecopy">Save a copy</button> <button class="quiet" id="opencopy">Open a copy</button></p>
+    <input type="file" id="copyfile" hidden>
+    <details class="small"><summary>Bring over what's on the workbench computer</summary>
+      <p>On the computer, open RepairBench's <b>backups</b> folder (inside <b>data</b>, unless you picked another one on Setup there). Right-click the folder, pick <b>Compress to ZIP file</b>, send the ZIP to this phone, then press <b>Open a copy</b> here. The newest backup in it is used.</p>
+      <p>To go the other way, unzip a copy from this phone into that same folder. It shows up in the computer's Setup under Backups, with a <b>Put back</b> button.</p></details>
+  </section>
+  <section class="card">
+    <h2><span data-ico="info"></span>What still needs the computer</h2>
+    <ul>
+      <li>The <b>Photo</b> button and <b>Ask Buddy</b>, since Buddy runs there.</li>
+      <li>Sharing progress between devices by itself. This phone keeps its own.</li>
+      <li>The nightly backups. Here you save a copy yourself.</li>
+    </ul>
+    <p class="small muted" id="ver"></p>
+  </section>
+  <section class="card" id="forgetbox" hidden>
+    <h2><span data-ico="trash"></span>Free up the space</h2>
+    <p>Takes the guides off this phone. Your progress, notes, photos and own guides stay.</p>
+    <button class="quiet" id="forget">Remove the guides</button>
+  </section>
+</main>
+<footer class="credit" id="credit"></footer>
+<script src="static/common.js"></script>
+<script src="static/mine.js"></script>
+<script src="mybench.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+document.querySelectorAll("[data-ico]").forEach(el => { el.outerHTML = ICON(el.dataset.ico); });
+$("back").innerHTML = ICON("back");
+function say(text, kind) { $("msg").innerHTML = text ? '<div class="notice ' + (kind || "") + '">' + ICON(kind === "bad" ? "alert" : "info") + '<span>' + esc(text) + '</span></div>' : ""; if (text) window.scrollTo(0, 0); }
+
+// -- install --
+let prompt_ = null;
+const installed = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+function showInstall() {
+  $("installbox").hidden = !!installed(); $("install").hidden = !prompt_;
+  if (!prompt_) $("installhow").innerHTML = "In Chrome, tap the <b>&#8942;</b> menu, then <b>Add to Home screen</b>, then <b>Install</b>. It gets its own icon and opens full screen, with or without a signal.";
+}
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); prompt_ = e; showInstall(); });
+window.addEventListener("appinstalled", () => { prompt_ = null; $("installbox").hidden = true; toast("RepairBench is on your home screen"); });
+$("install").onclick = async () => { const p = prompt_; prompt_ = null; if (p) { p.prompt(); await p.userChoice; } showInstall(); };
+showInstall();
+
+// -- the guides file --
+let worker = null, at = null, lock = null;                  // at: what the worker last said while it's running
+async function awake(on) {
+  try { if (on && !lock && navigator.wakeLock && !document.hidden) { lock = await navigator.wakeLock.request("screen"); lock.addEventListener("release", () => { lock = null; }); } if (!on && lock) { await lock.release(); lock = null; } } catch (e) { lock = null; }
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && at) awake(true); });
+window.addEventListener("beforeunload", e => { if (at) e.preventDefault(); });
+function start(m) {
+  say("");
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});       // asks Chrome not to clear it when space runs low
+  if (!worker) { worker = new Worker("getguides.js"); worker.onmessage = heard; worker.onerror = () => { at = null; awake(false); say("That didn't start. Close RepairBench and open it again.", "bad"); refresh(); }; }
+  at = {type: "starting"}; awake(true); draw(); worker.postMessage(m);
+}
+async function heard(e) {
+  const m = e.data;
+  if (["progress", "waiting", "checking"].includes(m.type)) { at = m; return draw(); }
+  at = null; awake(false);
+  if (m.type === "failed") say(m.error, "bad");
+  if (m.type === "done" || m.type === "forgotten") {
+    const reg = await navigator.serviceWorker.ready; reg.active.postMessage("guides-changed");
+    say(m.type === "done" ? "The guides are on this phone. RepairBench works with no signal and with the computer off." : "The guides are off this phone.");
+  }
+  refresh();
+}
+const pct = (d, s) => s ? Math.floor(100 * d / s) : 0;
+function left(m) { const s = m.speed > 0 ? (m.size - m.done) / m.speed : 0; return !s ? "" : s < 90 ? ", about a minute left" : s < 5400 ? ", about " + Math.round(s / 60) + " minutes left" : ", about " + (s / 3600).toFixed(1) + " hours left"; }
+function draw() {
+  const p = pct(at.done || 0, at.size || 0);
+  if (!$("bar")) { $("dl").innerHTML = '<p id="dltext"></p><progress id="bar" max="100" value="0"></progress><p class="muted small" id="dlnote"></p><p><button class="quiet" id="stop">Pause</button></p>'; $("stop").onclick = () => { worker.postMessage({do: "pause"}); $("stop").disabled = true; }; }
+  $("bar").value = p;
+  $("dltext").textContent = at.type === "checking" ? "Checking the file..." : at.type === "starting" ? "Starting..." : gb(at.done) + (at.size ? " of " + gb(at.size) + " (" + p + "%)" : "") + (at.type === "progress" ? left(at) : "");
+  $("dlnote").textContent = at.type === "waiting" ? at.why : "Keep this page open and the screen on. If it stops, it carries on from here.";
+}
+async function refresh() {
+  let s; try { s = await api("api/status"); } catch (e) { say(e.message, "bad"); return; }
+  const got = await MyBench.get("getting").catch(() => null), f = s.file, u = s.update;
+  $("credit").textContent = s.credit; $("ver").textContent = "RepairBench " + s.version + ", phone version.";
+  $("forgetbox").hidden = !f;
+  $("file").innerHTML = f ? '<b>Ready.</b> ' + f.articles.toLocaleString() + ' iFixit pages from ' + esc(f.date || "Kiwix") + ', ' + gb(f.size_bytes) + ' on this phone.' : esc(s.load_error || "") + (s.load_error ? " " : "") + "RepairBench keeps iFixit's guides on the phone itself, so it needs no computer. That takes about 4.3 GB of space and a one-time download, best on Wi-Fi.";
+  $("have").textContent = await MyBench.counts().then(c => { const bits = [[c.going, "guide in progress", "guides in progress"], [c.notes, "note", "notes"], [c.photos, "photo", "photos"], [c.own, "guide of your own", "guides of your own"]].filter(b => b[0]).map(b => b[0] + " " + (b[0] === 1 ? b[1] : b[2])); return bits.length ? "On this phone now: " + bits.join(", ") + "." : "Nothing on this phone yet."; }).catch(() => "");
+  if (at) return;
+  let html = "";
+  if (got && got.done) html = '<p>' + (got.kind === "kiwix" ? "Download paused" : "Copy paused") + ' at ' + gb(got.done) + ' of ' + gb(got.size) + ' (' + pct(got.done, got.size) + '%).</p><progress max="100" value="' + pct(got.done, got.size) + '"></progress><p>' +
+    (got.kind === "kiwix" ? '<button id="go">Carry on</button> ' : '<button id="usefile">Pick the same file to carry on</button> ') + '<button class="quiet" id="fresh">Start over</button></p>';
+  else if (!f || u.newer_available) html = '<p><button id="go">' + (f ? "Get the newer guides (" + esc(u.newest) + ")" : "Download the guides (4.3 GB)") + '</button></p>' + (f ? '<p class="small muted">It needs another 4.3 GB while it downloads. The older ones are removed once the new ones work.</p>' : "");
+  else html = '<p class="small muted">These are the newest guides Kiwix listed' + (u.last_check ? " as of " + new Date(u.last_check * 1000).toLocaleDateString() : "") + '. RepairBench looks about once a month. <button class="linkbtn" id="check">Look now</button></p>';
+  if (!f || !u.newer_available) html += '<details class="small"><summary>Use a guides file you already have</summary><p>If the file is on this phone (its name starts with <b>ifixit_en_all</b>, like the one in the <b>data</b> folder of RepairBench on the computer), RepairBench can copy it in instead of downloading it. The copy needs its own 4.3 GB. You can delete the first file afterwards.</p><p><button class="quiet" id="usefile2">Pick the file</button></p></details>';
+  $("dl").innerHTML = html;
+  const bind = (id, fn) => { const el = $(id); if (el) el.onclick = fn; }, choose = () => { $("pick").value = ""; $("pick").click(); };
+  bind("go", () => start({do: "get"})); bind("usefile", choose); bind("usefile2", choose);
+  bind("fresh", () => { if (confirm("Throw away what came in and start over?")) start({do: "get", fresh: true}); });
+  bind("check", async () => { try { const r = await post("api/check-update"); toast(r.error || (r.newer_available ? "Newer guides are out" : "You have the newest")); } catch (e) { toast(e.message); } refresh(); });
+}
+$("pick").onchange = () => { if ($("pick").files[0]) start({do: "copy", file: $("pick").files[0]}); };
+$("forget").onclick = () => { if (!at && confirm("Take the guides off this phone? You'd have to download them again to use RepairBench here.")) { start({do: "forget"}); } };
+
+// -- a copy of your things --
+$("savecopy").onclick = async () => {
+  const b = $("savecopy"); b.disabled = true; b.textContent = "Making the copy...";
+  try {
+    await Sync.run();                                       // anything the pages haven't passed on yet
+    const c = await MyBench.backup((await api("api/status")).version), a = document.createElement("a");
+    a.href = URL.createObjectURL(c.blob); a.download = c.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    toast("Saved to Downloads");
+  } catch (e) { say(e.message, "bad"); }
+  b.disabled = false; b.textContent = "Save a copy";
+};
+$("opencopy").onclick = () => { $("copyfile").value = ""; $("copyfile").click(); };
+$("copyfile").onchange = async () => {
+  const f = $("copyfile").files[0]; if (!f) return;
+  try {
+    await Sync.run();
+    const r = await MyBench.bringIn(f);
+    await Sync.run(); await MyBench.spare().catch(() => {});
+    say(r.changed || r.photos ? "Brought in " + r.changed + " item" + (r.changed === 1 ? "" : "s") + " and " + r.photos + " photo" + (r.photos === 1 ? "" : "s") + ". What you already had stays." + (r.missing ? " " + r.missing + " photos weren't in the copy." : "") : "Everything in that copy is on this phone already.");
+  } catch (e) { say(e.message, "bad"); }
+  refresh();
+};
+refresh();
+</script>
+</body></html>
