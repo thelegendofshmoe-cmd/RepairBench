@@ -10,11 +10,8 @@
   <section class="hero" id="hero"><h1>What are you fixing?</h1><p>Search the offline iFixit guides by device, part or job.</p></section>
   <form class="search" id="f" role="search">
     <div class="field"><span id="searchico"></span>
-      <input id="q" type="search" enterkeyhint="search" placeholder="e.g. PS5 controller stick" autocomplete="off" aria-label="Search guides">
-      <button type="button" class="cam" id="photobtn" title="Photo: what part is this?" aria-label="Take a photo of a part" hidden></button></div>
+      <input id="q" type="search" enterkeyhint="search" placeholder="e.g. PS5 controller stick" autocomplete="off" aria-label="Search guides"></div>
     <button>Search</button></form>
-  <input type="file" id="photofile" accept="image/*" capture="environment" hidden>
-  <div id="photo"></div>
   <div id="home"></div>
   <div id="out"></div>
 </main>
@@ -25,7 +22,6 @@
 const out = document.getElementById("out"), home = document.getElementById("home"), q = document.getElementById("q");
 document.getElementById("logo").innerHTML = ICON("logo");
 document.getElementById("searchico").outerHTML = ICON("search");
-document.getElementById("photobtn").innerHTML = ICON("camera");
 document.getElementById("setuplink").innerHTML = ICON("gear") + '<span class="label">Setup</span>';
 document.getElementById("partslink").innerHTML = ICON("cart") + '<span class="label">Parts to buy</span>';
 document.getElementById("loglink").innerHTML = ICON("note") + '<span class="label">Repair log</span>';
@@ -104,7 +100,6 @@ async function boot() {
   const b = s.backup || {};
   if (b.error && Date.now() / 1000 - b.last > 3 * 86400) n.innerHTML += '<div class="notice warn">' + ICON("shield") + '<span>Your notes and photos haven&#8217;t been backed up ' +
     (b.last ? "since " + new Date(b.last * 1000).toLocaleDateString() : "yet") + '. ' + esc(b.error) + ' <a href="/setup#backups">See Backups on Setup</a>.</span></div>';
-  document.getElementById("photobtn").hidden = !s.photo || !s.photo.linked || !s.ready;
   if (s.ready && s.file && s.file.articles) document.querySelector("#hero p").textContent =
     "Search " + s.file.articles.toLocaleString() + " offline iFixit pages by device, part or job.";
 }
@@ -162,53 +157,12 @@ async function run(text) {
 function submit() {
   const text = q.value.trim(); if (!text) return;
   history.replaceState(null, "", "/?q=" + encodeURIComponent(text));
-  photoBox.innerHTML = "";
   renderHome();
   run(text);
   q.blur();
 }
 q.addEventListener("input", () => { if (!q.value.trim()) { out.innerHTML = ""; history.replaceState(null, "", "/"); renderHome(); } });
 
-// The Photo button: Buddy, on this computer, says what the part is, and the guides for it show here.
-const photoBox = document.getElementById("photo"), photoFile = document.getElementById("photofile");
-let photoTurn = 0;
-document.getElementById("photobtn").onclick = () => { photoFile.value = ""; photoFile.click(); };
-photoFile.onchange = () => { if (photoFile.files[0]) lookAt(photoFile.files[0]); };
-const shrink = file => shrinkPhoto(file, 1600);
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-function photoNote(text, bad) { photoBox.innerHTML = '<div class="notice' + (bad ? ' bad' : '') + '">' + ICON(bad ? "alert" : "camera") + '<span>' + esc(text) + '</span></div>'; }
-async function lookAt(file) {
-  const turn = ++photoTurn;
-  out.innerHTML = ""; home.innerHTML = "";
-  photoNote("Getting the photo ready...");
-  try {
-    const image = await shrink(file);
-    photoBox.innerHTML = '<div class="card photo"><img class="photoshot" alt="Your photo" src="' + image + '"><p class="muted" id="photostate">Sending it to Buddy...</p></div>';
-    let r = await post("/api/photo-look", {image});
-    const id = r.id;
-    for (let tries = 0; turn === photoTurn && tries < 400; tries++) {
-      if (r.state === "done") return showPhoto(r, image);
-      if (["failed", "stopped", "unknown"].includes(r.state)) throw new Error(r.error || "Buddy couldn't look at it.");
-      const st = document.getElementById("photostate");
-      if (st) st.textContent = r.state === "waiting" ? "Buddy is busy with something else. Your photo is " + (r.place > 1 ? r.place + " in line." : "next.") : "Buddy is looking at it...";
-      await sleep(1500);
-      r = await post("/api/photo-result", {id});
-    }
-    if (turn === photoTurn) throw new Error("Buddy is taking too long. Try again in a bit.");
-  } catch (e) { if (turn === photoTurn) photoNote(e.message, true); }
-}
-function showPhoto(r, image) {
-  const a = r.answer, sure = {high: "Buddy is fairly sure", medium: "Buddy thinks so", low: "Buddy isn't sure"}[a.sure] || "";
-  const chips = r.searched.map(q => '<a class="chip" href="/?q=' + encodeURIComponent(q) + '">' + esc(q) + '</a>').join("");
-  const nums = a.model_numbers.length ? '<p class="small">Printed on it: ' + a.model_numbers.map(esc).join(", ") + '</p>' : "";
-  photoBox.innerHTML = '<div class="card photo"><img class="photoshot" alt="Your photo" src="' + image + '"><div>'
-    + '<h3>' + esc(a.what || "Buddy couldn't tell what this is") + '</h3>'
-    + '<p class="muted small">' + esc(sure) + (a.why ? ": " + esc(a.why) : ".") + '</p>' + nums
-    + (a.note ? '<p class="muted small">' + esc(a.note) + '</p>' : "")
-    + '<div class="chips">Searched: ' + chips + '</div></div></div>';
-  if (r.results.length) showResults(r.results);
-  else out.innerHTML = '<p class="muted">No guides matched what Buddy saw. Try a search with the device name, or a closer photo of its label.</p>';
-}
 document.getElementById("f").addEventListener("submit", ev => { ev.preventDefault(); submit(); });
 window.addEventListener("pageshow", e => { if (e.persisted) { renderHome(); if (last.length) showResults(last); } });
 boot();

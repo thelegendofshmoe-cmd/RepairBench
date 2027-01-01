@@ -72,8 +72,6 @@ a.chip { text-decoration:none; color:var(--text); }
 .search .field > .ico { position:absolute; left:16px; width:24px; height:24px; color:var(--muted); pointer-events:none; }
 .search input { width:100%; font:inherit; font-size:21px; padding:14px 60px 14px 52px; border:2px solid var(--line); border-radius:16px; background:var(--card); color:var(--text); box-shadow:var(--shadow); }
 .search input:focus { outline:none; border-color:var(--accent); }
-.search .cam { position:absolute; right:6px; min-height:0; width:46px; height:46px; padding:0; border-radius:12px; background:var(--accent-soft); color:var(--accent); }
-.search .cam .ico { width:24px; height:24px; }
 .search > button { padding:12px 22px; border-radius:16px; }
 .quick { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 22px; }
 .quick a { padding:8px 14px; border-radius:999px; background:var(--card); border:1px solid var(--line); text-decoration:none; color:var(--text); font-size:15px; }
@@ -274,11 +272,6 @@ footer.credit { overflow-wrap:anywhere; max-width:1100px; margin:10px auto; padd
   .stepbar #where { font-size:15px; padding:6px 4px; }
   .card { padding:13px; }
 }
-/* the Photo button's answer */
-.photo { display:flex; gap:16px; align-items:flex-start; margin-bottom:16px; }
-.photo h3 { margin:0 0 6px; }
-.photoshot { width:140px; max-height:140px; object-fit:contain; border-radius:10px; background:var(--card2); flex:none; }
-@media (max-width:640px) { .photo { flex-direction:column; } .photoshot { width:100%; max-height:240px; } }
 @media (prefers-reduced-motion: reduce) { *, .toast { animation:none !important; transition:none !important; } }
 
 /* A saved star is filled; an unsaved one is an outline. */
@@ -303,7 +296,6 @@ body.guidepage main { flex:1 0 auto; width:100%; }
 .addshot .ico { width:24px; height:24px; }
 .stools { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-top:12px; padding-top:12px; border-top:1px dashed var(--line); }
 .stools .mstrip { flex:1 1 auto; min-width:0; }
-.askbtn { min-height:44px; padding:8px 14px; font-size:15px; }
 .pv-open { overflow:hidden; }
 .pinview { position:fixed; inset:0; z-index:60; background:#020617; color:#e5e7eb; display:flex; flex-direction:column; }
 .pvbar { display:flex; align-items:center; gap:8px; padding:8px 10px; padding-top:max(8px, env(safe-area-inset-top)); }
@@ -324,20 +316,6 @@ body.guidepage main { flex:1 0 auto; width:100%; }
 .pvlist input { flex:1; min-width:0; font:inherit; font-size:16px; padding:8px 10px; border-radius:10px; border:1px solid #2a3350; background:#151b2e; color:#eef1f7; }
 .pvlist .iconbtn { color:#e5e7eb; flex:none; }
 .pvbar a.iconbtn { display:grid; place-items:center; }
-
-/* Ask Buddy (ask.js) */
-.askpanel { display:flex; flex-direction:column; max-height:85vh; max-height:85dvh; }
-.askbody { padding:0 16px 16px; overflow-y:auto; display:flex; flex-direction:column; gap:10px; }
-#asklog { display:grid; gap:12px; }
-.qa .q { margin:0 0 6px; margin-left:auto; max-width:85%; width:fit-content; padding:8px 12px; border-radius:14px 14px 4px 14px; background:var(--accent); color:var(--accent-ink); }
-.qa .a { max-width:92%; padding:10px 12px; border-radius:14px 14px 14px 4px; background:var(--card2); border:1px solid var(--line); line-height:1.5; }
-.qa .a.wait { color:var(--muted); font-style:italic; }
-.qa .a.bad { border-color:var(--bad); background:var(--bad-soft); }
-.askbody .quick { margin:0; }
-#askform { display:flex; gap:8px; align-items:flex-end; }
-#askq { flex:1; min-width:0; font:inherit; font-size:16px; padding:10px 12px; border-radius:12px; border:1.5px solid var(--line); background:var(--card2); color:var(--text); resize:none; }
-#askq:focus { outline:none; border-color:var(--accent); }
-.askbody .small { margin:0; }
 
 /* offline, hands-free */
 .offl { display:inline-flex; align-items:center; gap:6px; font-size:14px; font-weight:600; color:var(--muted); padding:6px 4px; }

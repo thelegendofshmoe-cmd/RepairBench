@@ -32,15 +32,14 @@ class FrontEnd(unittest.TestCase):
 
     def test_home_page_has_shelves_quick_picks_and_filters(self):
         html = read("index.html")
-        for bit in ("Keep going", "Saved guides", "Opened lately", "Finished", "const QUICK", "const FILTERS",
-                    'id="photobtn"'):
+        for bit in ("Keep going", "Saved guides", "Opened lately", "Finished", "const QUICK", "const FILTERS"):
             self.assertIn(bit, html)
 
     def test_every_icon_used_exists(self):
         js = read("common.js")
         known = set(re.findall(r"^\s{4}(\w+): '", js, re.M))
         used = set()
-        for name in ("index.html", "guide.html", "setup.html", "log.html", "common.js", "mine.js", "ask.js", "offline.js", "back.html", "write.html",
+        for name in ("index.html", "guide.html", "setup.html", "log.html", "common.js", "mine.js", "offline.js", "back.html", "write.html",
                      "parts.html", "kid.js", "awake.js"):
             text = read(name)
             used |= set(re.findall(r'ICON\("(\w+)"', text))
@@ -50,9 +49,9 @@ class FrontEnd(unittest.TestCase):
 
     def test_bench_tools_are_wired_into_the_guide(self):
         html = read("guide.html")
-        for script in ("offline.js", "mine.js", "voice.js", "ask.js"):
+        for script in ("offline.js", "mine.js", "voice.js"):
             self.assertLess(html.index("/static/common.js"), html.index("/static/" + script))
-        for bit in ("What you&#8217;ll need for this job", "needCard()", "Mine.strip", "Ask.open", "Offline.keep", "Voice.listen",
+        for bit in ("What you&#8217;ll need for this job", "needCard()", "Mine.strip", "Offline.keep", "Voice.listen",
                     "Voice.say", "Sync.ready", "rb-synced", "Mine.isOpen()"):
             self.assertIn(bit, html)
         self.assertLess(html.index("needCard();"), html.index("'My notes"))         # what you need comes first
@@ -70,6 +69,15 @@ class FrontEnd(unittest.TestCase):
         self.assertIn("Sync.upload", mine)
         self.assertIn('"/log"', read("sw.js"))
         self.assertIn('href="/log"', read("index.html"))
+
+    def test_it_stands_on_its_own(self):
+        """RepairBench and Buddy are separate apps: no page, script or server code here talks to him."""
+        code = os.path.dirname(STATIC)
+        for folder in (STATIC, code, os.path.join(os.path.dirname(code), "phone")):
+            for name in sorted(os.listdir(folder)):
+                if name.endswith((".py", ".js", ".html", ".css")):
+                    with open(os.path.join(folder, name), encoding="utf-8") as f:
+                        self.assertNotIn("buddy", f.read().lower(), name)
 
     def test_voice_only_takes_short_commands(self):
         js = read("voice.js")

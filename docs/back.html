@@ -28,7 +28,6 @@
 <script src="static/awake.js"></script>
 <script src="static/mine.js"></script>
 <script src="static/voice.js"></script>
-<script src="static/ask.js"></script>
 <script>
 // The guide in reverse. iFixit's steps are written for taking things apart, so each screen says plainly that its words
 // are what you did, now to be undone, and leads with your own photos and screw pins from that step.
@@ -135,10 +134,9 @@ function stepScreen() {
     '<div class="wasbox"><h3>What the step said when you took it apart</h3><p class="rev">' + ICON("undo") + 'Now do the reverse, starting from the bottom line.</p>' +
     (ids.some(id => EITHER.includes(id)) ? '<p class="small muted">Part of this step may already be about cleaning or fitting something. Read it before you reverse it.</p>' : "") +
     '<ul class="lines">' + (rest.length ? rest.map(lineHtml).join("") : '<li>The guide has no more words for this step.</li>') + '</ul></div></div>' +
-    '<div class="stools"><button class="quiet askbtn" id="askhere" hidden>' + ICON("chat") + 'Ask Buddy</button><a class="linkbtn" href="guide.html?path=' + encodeURIComponent(g.path) + '#s' + s.number + '">See it in the guide</a></div></section>';
+    '<div class="stools"><a class="linkbtn" href="guide.html?path=' + encodeURIComponent(g.path) + '#s' + s.number + '">See it in the guide</a></div></section>';
   main.querySelectorAll(".thumbs img").forEach(t => t.onclick = () => { const box = t.closest(".photos"); box.querySelector("img.main").src = t.src; box.querySelectorAll(".thumbs img").forEach(x => x.classList.toggle("on", x === t)); });
   main.querySelectorAll("img.main").forEach(m => m.onclick = () => Zoom.open(m.src));
-  $("askhere").hidden = !Ask.isLinked(); $("askhere").onclick = () => Ask.open(g, s.number);
 }
 
 function endScreen() {
@@ -264,7 +262,6 @@ window.addEventListener("rb-synced", () => { if (g && order.length && !busyElsew
     const h = parseInt((location.hash || "").replace("#s", ""), 10), here = h > 0 ? order.indexOf(h - 1) : -1;
     if (here >= 0) going = true;
     show(here);
-    Ask.check().then(on => { if (on && $("askhere")) $("askhere").hidden = false; });
     if (Voice.handsWanted() && Voice.canListen) startHands();
   } catch (e) { main.innerHTML = '<div class="notice bad">' + ICON("alert") + '<span>' + esc(e.message) + ' <a href="./">Back to search</a></span></div>'; }
 })();

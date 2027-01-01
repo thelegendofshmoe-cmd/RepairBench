@@ -5,7 +5,7 @@
 // goes to a computer or the internet. It also keeps the app's own files, so RepairBench opens with no signal.
 "use strict";
 importScripts("fzstd.js", "zim.js", "words.js", "guides.js", "mybench.js");
-const VERSION = "1.5.0", BUILD = "4a09fe5f6530", FILES = ["back.html","fzstd.js","getguides.js","guide.html","guides.js","index.html","log.html","mybench.js","parts.html","setup.html","static/ask.js","static/awake.js","static/common.js","static/icon-192.png","static/icon-512.png","static/kid.css","static/kid.js","static/manifest.webmanifest","static/mine.js","static/offline.js","static/style.css","static/voice.js","static/zoom.js","words.js","write.html","zim.js"], ALIASES = [["\\bps([1-5])\\b","PlayStation $1"],["\\bps vita\\b","PlayStation Vita"],["\\bxsx\\b","Xbox Series X"],["\\bxss\\b","Xbox Series S"],["\\bmbp\\b","MacBook Pro"],["\\bmba\\b","MacBook Air"],["\\bjoycon\\b","Joy-Con"],["\\bjoy cons?\\b","Joy-Con"],["\\bdualsense\\b","DualSense"],["\\bstick drift\\b","joystick"]];
+const VERSION = "1.6.0", BUILD = "1615f18bd58e", FILES = ["back.html","fzstd.js","getguides.js","guide.html","guides.js","index.html","log.html","mybench.js","parts.html","setup.html","static/awake.js","static/common.js","static/icon-192.png","static/icon-512.png","static/kid.css","static/kid.js","static/manifest.webmanifest","static/mine.js","static/offline.js","static/style.css","static/voice.js","static/zoom.js","words.js","write.html","zim.js"], ALIASES = [["\\bps([1-5])\\b","PlayStation $1"],["\\bps vita\\b","PlayStation Vita"],["\\bxsx\\b","Xbox Series X"],["\\bxss\\b","Xbox Series S"],["\\bmbp\\b","MacBook Pro"],["\\bmba\\b","MacBook Air"],["\\bjoycon\\b","Joy-Con"],["\\bjoy cons?\\b","Joy-Con"],["\\bdualsense\\b","DualSense"],["\\bstick drift\\b","joystick"]];
 const BASE = new URL(self.registration.scope).pathname, FOLDER = "repairbench";
 const LIST = "https://download.kiwix.org/zim/ifixit/", CHECK_EVERY = 30 * 24 * 3600 * 1000;
 const CREDIT = "Repair guides from iFixit (ifixit.com), shared under CC BY-NC-SA 3.0. Offline copy made by Kiwix.";
@@ -122,7 +122,7 @@ const versionOf = name => (/_(\d{4}-\d\d)\.zim$/.exec(name || "") || [])[1] || "
 async function status(e) {
   const l = await lib(), newest = await MyBench.get("newest") || {}, have = l ? l.rec.version || versionOf(l.rec.name) : "";
   if (l && navigator.onLine) e.waitUntil(checkNewer(false).catch(() => {}));
-  return {version: VERSION, libzim_installed: true, ready: !!l, load_error: loadError, credit: CREDIT, photo: {linked: false}, backup: {}, older_files: [], this_computer: false, phone: true,
+  return {version: VERSION, libzim_installed: true, ready: !!l, load_error: loadError, credit: CREDIT, backup: {}, older_files: [], this_computer: false, phone: true,
     file: l && {file: l.rec.name, size_bytes: l.zim.size, articles: l.articles, date: have},
     update: {have, newest: newest.version || "", newer_available: !!(have && newest.version > have), last_check: (newest.checked || 0) / 1000}};
 }

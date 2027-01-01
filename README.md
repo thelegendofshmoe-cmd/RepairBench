@@ -51,15 +51,12 @@ On Linux or macOS, run `./start_repairbench.sh` instead.
 - **Your own guides:** press **Write your own guide** on the home screen for a repair iFixit doesn't cover: a title,
   difficulty, tools, parts, and steps with photos and warnings. What you type is kept on that device until you save.
   Your guides come up in search with the rest, marked **My guide**, and everything else works on them too: progress,
-  photos and pins, kid mode, reading out loud, Ask Buddy. **Edit this guide** is in the guide's options. If you move
+  photos and pins, kid mode, reading out loud. **Edit this guide** is in the guide's options. If you move
   steps around, your progress and photos move with them.
 - **Parts to buy** (the cart at the top of the home screen): one list of the parts you still need for every guide
   you're partway through. Two guides that need the same part share one line. Tick a part when you have it, there or in
   its guide, and share or copy the list to take to the store. To plan ahead, press **Add parts to my list** in a guide
   you haven't started.
-- **Ask Buddy:** when Buddy is linked (see the Photo button below), the overview and every step have **Ask Buddy**.
-  Type a question, or tap one of the suggestions, and Buddy answers on the workbench computer with that step's text in
-  front of him. He waits his turn behind anything else he's doing. He can be wrong, so go by the guide when they differ.
 - **Options (⋮ at the top):** all steps on one page, bigger or smaller text, **Keep the screen on** while a guide is
   open, **Read each step out loud**, **Hands-free** (say "next", "back", "repeat" or "stop"), kid mode, the original
   page and the guide on iFixit. Keeping the screen on and hands-free work on the workbench computer and on the secure
@@ -73,8 +70,8 @@ On Linux or macOS, run `./start_repairbench.sh` instead.
 - **Every device sees the same:** progress, saved guides, ticks, notes and your photos are kept on the workbench
   computer (in `data/bench/`, which updates never touch), so you can start on the phone and carry on at the tower.
   Each device keeps its own copy too and sends its changes once it can reach the workbench computer again. If the
-  same thing changed in two places, the newest change wins. Any device that can open RepairBench can change these,
-  the same as it can use the Photo button; settings still change only on the workbench computer.
+  same thing changed in two places, the newest change wins. Any device that can open RepairBench can change these;
+  settings still change only on the workbench computer.
 - **Original page** opens the guide as iFixit laid it out, including device pages with all their guides.
 
 ## Backups
@@ -100,13 +97,12 @@ Kiwix puts out a new file from time to time. Once a month RepairBench checks Kiw
 file, shows **Download the newer file** on Setup. It never downloads on its own. When the new file is in,
 RepairBench switches to it, and Setup offers to delete the older one.
 
-## Letting Buddy (or another computer) search
+## Letting another computer search
 
 On Setup, turn on **Share with other computers at home**, then restart RepairBench. Windows may ask whether to allow
 it on your network: pick **Private networks**. Other computers can then use the read-only API at
 `http://<workbench computer's address>:8765` (or the port Setup shows). Changes such as downloads and settings are only accepted on the
-workbench computer itself. If RepairBench runs on the same computer as Buddy, Buddy's setting can simply be
-`http://localhost:8765`.
+workbench computer itself.
 
 ### Over Tailscale
 
@@ -123,20 +119,6 @@ Python on private networks.
 | `GET /api/search?q=ps5+controller&limit=5` | matching guides, yours first: title, path, difficulty, time, step count |
 | `GET /api/guide?path=<path>` | one guide as JSON: tools, parts, and each step's text and photos |
 | `GET /api/guide?path=<path>&format=text` | the same guide as plain text, for an assistant to read |
-
-## The Photo button: what part is this?
-
-When [Buddy](https://github.com/thelegendofshmoe-cmd/buddy) runs on the same computer, the search page gets a
-**Photo** button. On a phone it opens the camera. Take a picture of a part or a device (with its label showing, if it
-has one) and Buddy says what it is; the guides for it show underneath, with the searches it used as chips you can tap.
-
-- Buddy links up by himself: he tells RepairBench his address on this computer and a key, and RepairBench only takes
-  that from this computer. Setup shows whether it's linked.
-- The photo goes to Buddy on this computer only and waits its turn behind whatever else he's doing. His picture model
-  looks at it, and his optional label reader reads printed model numbers. Nothing is sent anywhere else.
-- RepairBench searches its own offline file with Buddy's words, so the guides never go through an AI model and nothing
-  learns from them (iFixit's terms don't allow AI training on their guides).
-- Other computers can use the Photo button once sharing is on, the same as search. It changes nothing on this computer.
 
 ## Kid mode
 
@@ -156,8 +138,10 @@ from the words in each guide, so they can miss something: they're a reminder, no
 
 ## On your phone
 
-The phone version needs no computer. The ways under it show the workbench computer's RepairBench on the phone, with
-Buddy's buttons and shared progress, and need that computer on.
+The phone version needs no computer, and is the one to install. The ways under it show the workbench computer's
+RepairBench on the phone, with shared progress, and need that computer on.
+
+RepairBench is its own app. It isn't part of Buddy and doesn't need him.
 
 ### The phone version: no computer needed
 
@@ -170,8 +154,7 @@ Open <https://thelegendofshmoe-cmd.github.io/RepairBench/> on an Android phone, 
 After that it works with no signal. Search, the step view, your notes, photos, screw pins, kid mode, putting it back
 together, your own guides, the parts list and the repair log all run on the phone.
 
-- **What stays on the computer:** the **Photo** button and **Ask Buddy** (Buddy runs there), sharing progress between
-  devices by itself, and the nightly backups.
+- **What stays on the computer:** sharing progress between devices by itself, and the nightly backups.
 - **Your progress, notes and photos stay on the phone.** Clearing Chrome's data for `thelegendofshmoe-cmd.github.io`
   erases them and the guides, along with what your other apps at that address keep. On the phone's Setup, **Save a
   copy** puts them all in one ZIP file, and **Open a copy** brings one in.
@@ -187,11 +170,8 @@ anything in `repairbench/static` or `phone`. The guides themselves aren't in thi
 
 ### The workbench computer's RepairBench, on the phone
 
-**As an installed app (best):** if Buddy runs on the same computer, press **Set up the secure address** on Buddy's
-RepairBench card. Buddy asks Tailscale to give RepairBench an `https://` address on your tower's Tailscale name, like
-`https://tower.tail1234.ts.net:8443/`. Open that on the phone in Chrome, tap the **⋮** menu, then **Install app**.
-Chrome only installs web apps from an `https://` address, which is why the plain `http://` addresses below only make
-a shortcut. Sharing with other computers at home doesn't need to be on for this.
+**An old RepairBench icon whose address ends in `:8443`** came from Buddy's computer. It doesn't open any more, and while it's
+on the phone it can catch Buddy's notifications. Uninstall it and use the phone version above.
 
 **Reading from the computer that runs RepairBench:** on Setup, turn on **Share with other computers at home** and
 restart RepairBench. On the phone, open the address Setup shows under **Use it on your phone** in Chrome: the home one

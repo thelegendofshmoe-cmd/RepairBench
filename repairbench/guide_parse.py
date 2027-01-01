@@ -190,7 +190,7 @@ def parse_guide(html, page_path):
 
 
 def guide_as_text(g, max_chars=6000):
-    """A guide as plain text: what Buddy reads to answer a question about a removal."""
+    """A guide as plain text: for an assistant or a script to read."""
     out = [g.get("title") or g["path"]]
     meta = [x for x in (g.get("difficulty") and f"Difficulty: {g['difficulty']}",
                         g.get("time_required") and f"Time: {g['time_required']}") if x]

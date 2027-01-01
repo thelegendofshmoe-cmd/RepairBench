@@ -21,7 +21,7 @@ OUT = os.path.join(ROOT, "docs")
 sys.path.insert(0, ROOT)
 
 PAGES = ["index.html", "guide.html", "back.html", "write.html", "parts.html", "log.html"]
-SCRIPTS = ["common.js", "zoom.js", "kid.js", "awake.js", "mine.js", "voice.js", "ask.js"]
+SCRIPTS = ["common.js", "zoom.js", "kid.js", "awake.js", "mine.js", "voice.js"]
 ASSETS = ["style.css", "kid.css", "icon-192.png", "icon-512.png"]
 WORKERS = ["fzstd.js", "zim.js", "words.js", "guides.js", "mybench.js", "getguides.js"]
 
@@ -86,7 +86,7 @@ def _page(name):
     if LEFT_OVER.search(code):
         raise SystemExit(f"{name} still has an address from the computer version: {LEFT_OVER.search(code).group(0)}")
     shown = re.sub(r"(?m)(?<![:\"'])//.*$", "", code)
-    if re.search(r"workbench computer", shown) and name != "ask.js":          # Ask Buddy never shows on the phone
+    if re.search(r"workbench computer", shown):
         raise SystemExit(f"{name} still talks about the workbench computer. Add the sentence to WORDS in phone/build.py.")
     return text
 

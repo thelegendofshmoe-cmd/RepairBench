@@ -1,4 +1,4 @@
-"""Progress, notes and photos kept on the workbench computer (bench.py), Ask Buddy, the offline helper and the log page."""
+"""Progress, notes and photos kept on the workbench computer (bench.py), the offline helper and the log page."""
 import base64
 import http.server
 import json
@@ -16,9 +16,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
-from repairbench import bench, photo  # noqa: E402
+from repairbench import bench  # noqa: E402
 
-KEY = "k" * 43
 JPEG = "data:image/jpeg;base64," + base64.b64encode(b"\xff\xd8\xff\xe0 my photo").decode()
 GUIDE = "Guide/PlayStation+5+DualSense+Controller+Joystick+Replacement/150000"
 NOW = int(time.time() * 1000)
@@ -84,32 +83,6 @@ class BenchStoreTests(unittest.TestCase):
         self.assertNotIn("g0", shelf)
 
 
-class FakeBuddy(http.server.BaseHTTPRequestHandler):
-    seen = []
-
-    def log_message(self, *a):
-        pass
-
-    def do_POST(self):
-        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        FakeBuddy.seen.append((self.path, body))
-        if body.get("key") != KEY or self.headers.get("X-Buddy") != "1":
-            return self._send(403, {"error": "refused"})
-        if self.path == "/api/bench_ask":
-            return self._send(200, {"ok": True, "id": "abc123def456", "state": "waiting", "place": 1})
-        if self.path == "/api/bench_answer":
-            return self._send(200, {"ok": True, "state": "done", "answer": "Use the **PH00** screwdriver.", "secret": "dropped"})
-        self._send(404, {"error": "not found"})
-
-    def _send(self, code, body):
-        raw = json.dumps(body).encode()
-        self.send_response(code)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(raw)))
-        self.end_headers()
-        self.wfile.write(raw)
-
-
 class ServerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -123,15 +96,11 @@ class ServerTests(unittest.TestCase):
         cls.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler(cls.app))
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
         cls.base = f"http://127.0.0.1:{cls.httpd.server_address[1]}"
-        cls.fake = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakeBuddy)
-        threading.Thread(target=cls.fake.serve_forever, daemon=True).start()
-        cls.fake_url = f"http://127.0.0.1:{cls.fake.server_address[1]}"
 
     @classmethod
     def tearDownClass(cls):
-        for s in (cls.httpd, cls.fake):
-            s.shutdown()
-            s.server_close()
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
         shutil.rmtree(cls.tmp, ignore_errors=True)
         shutil.rmtree(cls.code_dir, ignore_errors=True)
 
@@ -172,36 +141,6 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.get("/api/bench-photo?id=nope1234")[0], 404)
         self.assertEqual(self.get("/api/bench-photo?id=../../x")[0], 404)
         self.assertEqual(self.post("/api/bench-photo", {"id": "zz11yy23", "image": "hello"}, phone=True)[0], 400)
-
-    def test_ask_buddy(self):
-        self.app.settings.update(buddy_url=self.fake_url, buddy_key=KEY)
-        code, got = self.post("/api/ask-buddy", {"path": GUIDE, "step": 1, "question": "  Which   screwdriver?  "}, phone=True)
-        self.assertEqual((code, got), (200, {"id": "abc123def456", "state": "waiting", "place": 1}))
-        sent = [b for p, b in FakeBuddy.seen if p == "/api/bench_ask"][-1]
-        self.assertEqual(sent["question"], "Which screwdriver?")
-        self.assertEqual(sent["step"], 1)
-        self.assertIn("Step 1:", sent["context"])
-        self.assertIn("Tools:", sent["context"])
-        code, got = self.post("/api/ask-result", {"id": "abc123def456"}, phone=True)
-        self.assertEqual((code, got), (200, {"state": "done", "answer": "Use the **PH00** screwdriver."}))
-        # the overview: step 0 sends the introduction and the list of steps
-        self.post("/api/ask-buddy", {"path": GUIDE, "step": 0, "question": "How hard is it?"})
-        self.assertIn("Steps:", [b for p, b in FakeBuddy.seen if p == "/api/bench_ask"][-1]["context"])
-
-    def test_ask_buddy_refuses(self):
-        self.app.settings.update(buddy_url=self.fake_url, buddy_key=KEY)
-        self.assertEqual(self.post("/api/ask-buddy", {"path": GUIDE, "step": 1, "question": "   "})[1], {"error": "Type a question first."})
-        self.assertEqual(self.post("/api/ask-buddy", {"path": GUIDE, "step": 1, "question": "x" * 501})[0], 502)
-        self.assertIn("isn't in the offline file", self.post("/api/ask-buddy", {"path": "Guide/Nope/1", "question": "hi"})[1]["error"])
-        self.assertEqual(self.post("/api/ask-result", {"id": "../x"})[1], {"error": "That question isn't known."})
-        self.assertEqual(self.post("/api/ask-buddy", {"path": GUIDE, "question": "hi"}, header=False)[0], 403)
-
-    def test_old_buddy_says_so(self):
-        self.app.settings.update(buddy_url=self.fake_url, buddy_key=KEY)
-        b = photo.Buddy(self.app.settings)
-        with self.assertRaises(photo.PhotoError) as e:
-            b._call("/api/not_here", {}, photo.ASK_MISSING)
-        self.assertIn("can't answer questions yet", str(e.exception))
 
     def test_pages_and_offline_helper(self):
         code, headers, raw = self.get("/sw.js")

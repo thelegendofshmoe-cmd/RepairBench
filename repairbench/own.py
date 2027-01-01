@@ -1,7 +1,7 @@
 """own.py - guides you write yourself, for repairs iFixit doesn't cover.
 
-A guide of yours has the same shape as one read from the offline file (see guide_parse.py), so the guide page, kid mode,
-Ask Buddy and the text Buddy reads all work on it. Its path is "Own/<id>" and its photos are "Own-photo/<photo id>",
+A guide of yours has the same shape as one read from the offline file (see guide_parse.py), so the guide page, kid mode
+and the plain text version all work on it. Its path is "Own/<id>" and its photos are "Own-photo/<photo id>",
 kept with your other photos in data/bench/photos/.
 
 They live in data/bench/own.json, next to your progress and notes, which RepairBench's own updates never touch. They

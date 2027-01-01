@@ -21,14 +21,14 @@
   </section>
   <section class="card">
     <h2><span data-ico="link"></span>Let other computers search</h2>
-    <p>Turn this on so Buddy, your laptop or your phone can look up guides here, at home or over Tailscale. Restart RepairBench after changing it. Windows may ask once whether to allow it on your network: pick Private networks. Tailscale's network counts as private, so that covers it too.</p>
+    <p>Turn this on so your laptop or phone can look up guides here, at home or over Tailscale. Restart RepairBench after changing it. Windows may ask once whether to allow it on your network: pick Private networks. Tailscale's network counts as private, so that covers it too.</p>
     <label class="switch"><input type="checkbox" id="share"> Share with other computers at home</label>
     <p id="addr" class="muted small"></p>
-    <p id="photolink" class="muted small"></p>
   </section>
   <section class="card">
     <h2><span data-ico="device"></span>Use it on your phone</h2>
-    <p>Turn on <b>Share with other computers at home</b> above and restart RepairBench. Then, on the phone, open the address below in Chrome, tap the <b>&#8942;</b> menu, then <b>Add to Home screen</b>. Use the home address on the home Wi-Fi, or the Tailscale address anywhere Tailscale is on. This computer has to be on and running RepairBench.</p>
+    <p><b>The phone app needs no computer:</b> on the phone, open <a href="https://thelegendofshmoe-cmd.github.io/RepairBench/" target="_blank" rel="noopener">thelegendofshmoe-cmd.github.io/RepairBench</a> in Chrome and install it.</p>
+    <p>To use this computer's RepairBench from the phone instead, turn on <b>Share with other computers at home</b> above and restart RepairBench. Then, on the phone, open the address below in Chrome, tap the <b>&#8942;</b> menu, then <b>Add to Home screen</b>. Use the home address on the home Wi-Fi, or the Tailscale address anywhere Tailscale is on. This computer has to be on and running RepairBench.</p>
     <p id="phoneaddr" class="addr"></p>
     <p class="small muted">Away from home: Kiwix's Android app can open this same guides file on the phone. See "On your phone" in RepairBench's README.</p>
   </section>
@@ -83,17 +83,14 @@ async function refresh() {
   const share = document.getElementById("share"); share.checked = !!s.share_on_network;
   share.onchange = async () => { try { await post("/api/settings", {share_on_network: share.checked}); say("Saved. Close RepairBench's window and start it again to apply this."); } catch (e) { say(e.message, "bad"); share.checked = !share.checked; } };
   document.getElementById("addr").textContent = !s.share_on_network ? "RepairBench is using port " + s.port + " on this computer." : s.lan_address
-    ? "Address for Buddy's setting: http://" + s.lan_address + ":" + s.port
-    : "Buddy's setting for RepairBench should be this computer's address with port " + s.port + ", like http://192.168.1.50:" + s.port;
+    ? "Address on your home network: http://" + s.lan_address + ":" + s.port
+    : "Other computers reach it at this computer's address with port " + s.port + ", like http://192.168.1.50:" + s.port;
   const ts = s.tailscale_address ? "Tailscale: http://" + s.tailscale_address + ":" + s.port : "";
   document.getElementById("phoneaddr").innerText = s.share_on_network
     ? [s.lan_address ? "Home: http://" + s.lan_address + ":" + s.port : "Home: this computer's address with port " + s.port, ts].filter(Boolean).join("\n")
-    : "Turn on sharing first, or let Buddy set up a secure https address on his RepairBench card. The https address is the one Chrome can install as an app.";
+    : "Turn on sharing first.";
   if (location.protocol === "https:") document.getElementById("phoneaddr").innerText = "You're on the secure address: " + location.origin + ". Chrome can install RepairBench from here.";
   if (s.share_on_network && ts) document.getElementById("addr").textContent += " " + ts + " (from anywhere Tailscale is on).";
-  document.getElementById("photolink").textContent = s.photo && s.photo.linked
-    ? "Photo button: linked to Buddy on this computer. Take a photo of a part on the search page and Buddy says what it is."
-    : "Photo button: waiting for Buddy. When Buddy runs on this computer he links up by himself within a few minutes.";
   if (!s.this_computer) say("You're looking at the workbench computer's Setup from another device. Changes here can only be made on the workbench computer.");
   const old = s.older_files || [];
   document.getElementById("oldbox").hidden = !old.length;

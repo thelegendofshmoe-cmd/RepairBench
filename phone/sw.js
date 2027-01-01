@@ -122,7 +122,7 @@ const versionOf = name => (/_(\d{4}-\d\d)\.zim$/.exec(name || "") || [])[1] || "
 async function status(e) {
   const l = await lib(), newest = await MyBench.get("newest") || {}, have = l ? l.rec.version || versionOf(l.rec.name) : "";
   if (l && navigator.onLine) e.waitUntil(checkNewer(false).catch(() => {}));
-  return {version: VERSION, libzim_installed: true, ready: !!l, load_error: loadError, credit: CREDIT, photo: {linked: false}, backup: {}, older_files: [], this_computer: false, phone: true,
+  return {version: VERSION, libzim_installed: true, ready: !!l, load_error: loadError, credit: CREDIT, backup: {}, older_files: [], this_computer: false, phone: true,
     file: l && {file: l.rec.name, size_bytes: l.zim.size, articles: l.articles, date: have},
     update: {have, newest: newest.version || "", newer_available: !!(have && newest.version > have), last_check: (newest.checked || 0) / 1000}};
 }

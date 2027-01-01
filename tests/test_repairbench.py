@@ -57,7 +57,7 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(g["ifixit_url"], "https://www.ifixit.com/" + PS5)
         self.assertEqual(g["id"], 150000)
 
-    def test_text_for_buddy(self):
+    def test_plain_text(self):
         t = guide_parse.guide_as_text(self.lib.guide(PS5))
         self.assertIn("Tools: Phillips #00 Screwdriver, Spudger, Soldering Iron", t)
         self.assertIn("Step 2:", t)
@@ -303,7 +303,7 @@ class ServerTests(unittest.TestCase):
         st = json.loads(self.get("/api/status")[2])
         self.assertTrue(st["ready"])
         self.assertEqual(st["file"]["file"], "ifixit_en_all_2026-12.zim")
-        self.assertIn("lan_address", st)          # shown on Setup for Buddy's setting; may be empty
+        self.assertIn("lan_address", st)          # shown on Setup; may be empty
         self.assertIn("tailscale_address", st)
         res = json.loads(self.get("/api/search?q=DualSense+joystick&limit=5")[2])
         self.assertEqual(res["results"][0]["path"], PS5)
@@ -415,8 +415,8 @@ class ServerTests(unittest.TestCase):
                 self.assertFalse(json.loads(r.read())["this_computer"], headers)
         self.assertFalse(self.app.settings["share_on_network"])
         self.assertEqual(restarted, [])
-        # The Photo button still works from the phone that way.
-        code, body = self.post_as("/api/photo-look", {"image": "x"}, {"Tailscale-User-Login": "someone@example.com"})
+        # Your own progress can still be saved from the phone that way.
+        code, body = self.post_as("/api/bench", {"items": []}, {"Tailscale-User-Login": "someone@example.com"})
         self.assertNotEqual(code, 403)
 
     def test_update_check_failure_is_reported(self):

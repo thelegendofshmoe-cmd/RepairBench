@@ -29,7 +29,6 @@
 <script src="/static/awake.js"></script>
 <script src="/static/mine.js"></script>
 <script src="/static/voice.js"></script>
-<script src="/static/ask.js"></script>
 <script>
 const path = new URLSearchParams(location.search).get("path") || "";
 const main = document.getElementById("main"), bar = document.getElementById("bar"), $ = id => document.getElementById(id);
@@ -108,7 +107,7 @@ function render() {
       (s.images.length > 1 ? '<div class="thumbs">' + s.images.map((p, k) => '<img src="' + zimUrl(p) + '" class="' + (k ? "" : "on") + '" alt="">').join("") + '</div>' : "") + '</div>' : '<div></div>';
     return '<section class="card step" id="s' + s.number + '" data-i="' + i + '"><div class="shead"><span class="num">' + s.number + '</span><h2>Step ' + s.number + '</h2>' +
       '<button class="quiet donebtn" data-i="' + i + '"></button></div><div class="body">' + photos + '<ul class="lines">' + s.lines.map(lineHtml).join("") + '</ul></div>' +
-      '<div class="stools"><div class="mstrip" id="mine-' + s.number + '"></div><button class="quiet askbtn" data-step="' + s.number + '" hidden>' + ICON("chat") + 'Ask Buddy</button></div></section>';
+      '<div class="stools"><div class="mstrip" id="mine-' + s.number + '"></div></div></section>';
   }).join("");
   html += '<section class="card finale" id="fin"><div class="big">' + ICON("trophy") + '</div><h2 id="fintitle"></h2>' +
     (g.conclusion ? '<p>' + esc(g.conclusion) + '</p>' : "") + '<div class="actions" id="finactions"></div></section>';
@@ -131,11 +130,9 @@ function render() {
   const notes = $("notes"); let nt = null;
   notes.value = Store.note(g.path);
   notes.oninput = () => { clearTimeout(nt); $("notestate").textContent = "Saving..."; nt = setTimeout(() => { Store.setNote(g.path, notes.value.trim() ? notes.value : ""); $("notestate").textContent = "Saved. " + KEPT; }, 500); };
-  main.querySelectorAll(".askbtn").forEach(b => b.onclick = () => Ask.open(g, +b.dataset.step));
   main.addEventListener("change", e => { const f = e.target.closest("input[data-step]"); if (f && f.files[0]) addShot(+f.dataset.step, f.files[0], f); });
   main.addEventListener("click", e => { const b = e.target.closest(".mshot"); if (b) openShot(b.dataset.id); });
   drawMine();
-  showAsk();
   main.querySelectorAll(".donebtn").forEach(b => b.onclick = () => { const i = +b.dataset.i; done.has(i) ? done.delete(i) : done.add(i); save(); paint(); });
 
   // the title moves up into the top bar once it scrolls out of sight
@@ -170,12 +167,6 @@ function openShot(id, fresh) {
   Mine.open(r, r.step ? "Step " + r.step : "Before you start", drawMine);
   if (fresh) toast("Tap the photo where each screw came out to drop a numbered pin");
 }
-async function showAsk() {
-  if (!(await Ask.check())) return;
-  main.querySelectorAll(".askbtn").forEach(b => b.hidden = false);
-  const a = $("gactions"); if (a && !$("askover")) paint();
-}
-
 // -- the guide kept on this phone for when there's no signal (saved guides only) --
 let keeping = false;
 async function keepOffline(quietly) {
@@ -234,10 +225,8 @@ function paint() {
   else acts = '<button class="go" data-go="0">' + ICON("play") + 'Start step 1</button>';
   const saved = Store.isSaved(g.path);
   $("gactions").innerHTML = acts + '<button class="quiet" id="savebig" aria-pressed="' + saved + '">' + ICON("star") + (saved ? "Saved" : "Save") + '</button>' +
-    (Ask.isLinked() ? '<button class="quiet" id="askover">' + ICON("chat") + 'Ask Buddy</button>' : "") +
     (saved && Offline.can ? '<span class="offl' + (Offline.has(g.path) ? " on" : "") + '">' + ICON(Offline.has(g.path) ? "offline" : "cloud") +
       (Offline.has(g.path) ? "Ready with no signal" : keeping ? "Keeping it on this device..." : "Not on this device yet") + '</span>' : "");
-  if ($("askover")) $("askover").onclick = () => Ask.open(g, 0);
   $("fintitle").textContent = all ? "All " + n + " steps done. Nice work!" : (n - count) + " step" + (n - count === 1 ? "" : "s") + " not marked done yet";
   $("finactions").innerHTML = all ? backBtn("") + '<a class="btn quiet" href="/">' + ICON("search") + 'Find another fix</a><button class="quiet" id="restart2">Start over</button>'
     : '<button data-go="' + resume + '">Go to step ' + (resume + 1) + '</button><button class="quiet" id="markall">Mark them all done</button>';

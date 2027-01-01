@@ -9,13 +9,12 @@ Open http://localhost:8765 on the workbench computer. Pages:
   /log       your repair log
   /setup     the offline file: download, newer-file check, sharing with other computers, backups
 
-Read-only API (other computers can use it once "share on network" is on, e.g. Buddy):
+Read-only API (other computers can use it once "share on network" is on, like your laptop):
   GET /api/status
   GET /api/search?q=ps5+controller&limit=5
   GET /api/guide?path=Guide/...&format=json|text
-  POST /api/photo-look, /api/photo-result   the Photo button: Buddy says what a part is (photo.py), from any computer
   GET /api/own                              the guides you wrote yourself (own.py); any device can write them
-Changes (download, settings, backups, deleting an old file, Buddy's link) are only accepted from this computer.
+Changes (download, settings, backups, deleting an old file) are only accepted from this computer.
 """
 import glob
 import json
@@ -30,7 +29,7 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import __version__, backup, bench, download, guide_parse, kid, own, photo, updater as app_updater
+from . import __version__, backup, bench, download, guide_parse, kid, own, updater as app_updater
 from .library import HAVE_LIBZIM, Library
 from .settings import Settings
 
@@ -59,7 +58,6 @@ def from_this_computer(client_ip, headers):
     elif host.count(":") == 1:
         host = host.split(":")[0]
     return host in _LOCAL_HOSTS
-PHOTO_ROUTES = ("/api/photo-look", "/api/photo-result", "/api/ask-buddy", "/api/ask-result")
 BENCH_ROUTES = ("/api/bench", "/api/bench-photo")        # your progress, notes and photos, from any of your devices
 OWN_ROUTES = ("/api/own", "/api/own-delete")             # and the guides you write yourself
 PAGES = {"/": "index.html", "/index.html": "index.html", "/guide": "guide.html", "/back": "back.html", "/write": "write.html",
@@ -84,7 +82,6 @@ class App:
         self.restart = lambda: None             # set by serve(): stops the server so run.py starts the new version
         os.makedirs(data_dir, exist_ok=True)
         self.settings = Settings(data_dir)
-        self.buddy = photo.Buddy(self.settings)     # the Photo button: Buddy says what a part is (photo.py)
         self.bench = bench.Bench(data_dir)           # progress, notes and photos every device shares (bench.py)
         self.own = own.OwnGuides(data_dir, self.bench)      # guides you wrote yourself (own.py)
         self.backups = backup.Backups(data_dir, self.settings, self.bench, self.own)    # the nightly copy of both
@@ -175,7 +172,7 @@ class App:
                 "lan_address": lan_address(), "tailscale_address": tailscale_address(),
                 "app_update": self.updater.status(),
                 "older_files": [{"name": f, "size_bytes": os.path.getsize(os.path.join(self.data_dir, f))} for f in older],
-                "photo": {"linked": self.buddy.linked()}, "backup": self.backups.status(),
+                "backup": self.backups.status(),
                 "credit": CREDIT}
 
     def delete_old(self, name):
@@ -308,15 +305,13 @@ def make_handler(app):
                 return self._send(200, html, "text/html; charset=utf-8")
             self._send(200, content, mime or "application/octet-stream", {"Cache-Control": "max-age=86400"})
 
-        # -- POST (this computer only, except the Photo and Ask Buddy buttons) --
+        # -- POST (this computer only, except your own progress, photos and guides) --
         def do_POST(self):
             local = from_this_computer(self.client_address[0], self.headers)
             route = urllib.parse.urlsplit(self.path).path
             # A page on another site can't send this header without the browser asking first, which we never allow.
             if self.headers.get("X-RepairBench") != "1":
                 return self._send(403, {"error": "Changes can only be made on the workbench computer."})
-            if route in PHOTO_ROUTES:               # a phone at the bench takes the photo or asks: it changes nothing here
-                return self._photo(route)
             if route in BENCH_ROUTES:               # your own progress and notes, from any device; never settings
                 return self._bench(route)
             if route in OWN_ROUTES:
@@ -329,8 +324,6 @@ def make_handler(app):
             except ValueError:
                 body = {}
             try:
-                if route == "/api/buddy-link":           # Buddy on this computer saying where his photo look is
-                    return self._send(200, app.buddy.link(body.get("url"), body.get("key")))
                 if route == "/api/download":
                     started = app.start_download()
                     return self._send(200, {"started": started, "download": app.downloader.progress()})
@@ -366,29 +359,6 @@ def make_handler(app):
             except (RuntimeError, ValueError, OSError) as e:
                 return self._send(400, {"error": str(e)})
             self._send(404, {"error": "not found"})
-
-        def _photo(self, route):
-            try:
-                length = int(self.headers.get("Content-Length") or 0)
-            except ValueError:
-                length = -1
-            if not 0 <= length <= photo.MAX_PHOTO_BYTES + 4096:
-                return self._send(413, {"error": "That photo is too big. Try again; the page makes it smaller first."})
-            try:
-                body = json.loads(self.rfile.read(length) or b"{}")
-                if not isinstance(body, dict):
-                    raise ValueError("bad request")
-                if route == "/api/photo-look":
-                    return self._send(200, app.buddy.look(body.get("image")))
-                if route == "/api/ask-buddy":
-                    return self._send(200, app.buddy.ask(body.get("question"), body.get("path"), body.get("step"), app.guides))
-                if route == "/api/ask-result":
-                    return self._send(200, app.buddy.answer(body.get("id")))
-                return self._send(200, {**app.buddy.result(body.get("id"), app.guides), "credit": CREDIT})
-            except photo.PhotoError as e:
-                return self._send(502, {"error": str(e)})
-            except ValueError:
-                return self._send(400, {"error": "bad request"})
 
         def _bench(self, route):
             try:
@@ -435,7 +405,7 @@ def make_handler(app):
 
 
 def lan_address():
-    """This computer's address on the home network (for Buddy's setting), or '' if it can't tell. Sends nothing."""
+    """This computer's address on the home network (Setup shows it), or '' if it can't tell. Sends nothing."""
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.connect(("10.254.254.254", 1))       # picks the network card a LAN packet would use; no packet is sent
@@ -518,7 +488,7 @@ def serve(data_dir, open_browser=True, port=None):
         print("    start_repairbench.bat --port 8080")
         return 1
     if port != app.settings["port"]:
-        app.settings.update(port=port)          # keep it, so Buddy's address stays the same next time
+        app.settings.update(port=port)          # keep it, so its address stays the same next time
     app.updater.started_ok()                    # this version starts: an update that led here is kept
 
     def restart():
@@ -531,11 +501,11 @@ def serve(data_dir, open_browser=True, port=None):
     url = f"http://localhost:{port}/" + ("" if app.library else "setup")
     if port != wanted:
         print(f"Port {wanted} isn't available on this computer, so RepairBench is using port {port} instead.")
-        print(f"It will use port {port} from now on. If Buddy is set up already, change the port in his repairbench.json.")
+        print(f"It will use port {port} from now on.")
     print(f"RepairBench {__version__} is running at {url}")
     if app.settings["share_on_network"]:
         ip = lan_address()
-        print(f"Address for Buddy: http://{ip}:{port}" if ip else
+        print(f"On your home network: http://{ip}:{port}" if ip else
               f"Other computers at home can reach it on port {port} at this computer's address.")
         ts = tailscale_address()
         if ts:

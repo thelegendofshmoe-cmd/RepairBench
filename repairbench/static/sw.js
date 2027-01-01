@@ -8,7 +8,7 @@
 // - Search, Setup and everything else always ask the workbench computer.
 const SHELL = "rb-shell-v2", OFFLINE = "rb-offline";
 const PAGES = ["/", "/guide", "/back", "/write", "/parts", "/log"];
-const FILES = ["common.js", "style.css", "zoom.js", "kid.js", "kid.css", "offline.js", "awake.js", "mine.js", "voice.js", "ask.js",
+const FILES = ["common.js", "style.css", "zoom.js", "kid.js", "kid.css", "offline.js", "awake.js", "mine.js", "voice.js",
   "manifest.webmanifest", "icon-192.png", "icon-512.png"].map(f => "/static/" + f);
 const SHELL_PATHS = new Set([...PAGES, ...FILES]);
 const WAIT_MS = 7000;
